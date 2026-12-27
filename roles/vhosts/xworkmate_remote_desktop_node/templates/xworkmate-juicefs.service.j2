@@ -1,0 +1,20 @@
+[Unit]
+Description=XWorkmate JuiceFS Distributed POSIX Mount backed by Cloudflare R2 (RAM cache only, zero workspace local disk writes)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile={{ xworkmate_rd_juicefs_env_file }}
+ExecStartPre=/bin/mkdir -p {{ xworkmate_rd_workspaces_root }} {{ xworkmate_rd_juicefs_cache_dir }} /var/lib/xworkmate-juicefs
+ExecStart={{ xworkmate_rd_juicefs_bin }} mount -o allow_other --cache-dir={{ xworkmate_rd_juicefs_cache_dir }} --cache-size={{ xworkmate_rd_juicefs_cache_size_mib }} --backup-meta={{ xworkmate_rd_juicefs_backup_meta }} --metrics={{ xworkmate_rd_juicefs_metrics_listen }} ${JFS_META_URL} {{ xworkmate_rd_workspaces_root }}
+ExecStop=/usr/bin/fusermount3 -u {{ xworkmate_rd_workspaces_root }}
+Restart=always
+RestartSec=5
+MemoryMax={{ xworkmate_rd_juicefs_memory_max }}
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=xworkmate-juicefs
+
+[Install]
+WantedBy=multi-user.target
