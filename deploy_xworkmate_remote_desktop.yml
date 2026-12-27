@@ -1,0 +1,21 @@
+---
+# Initial / operator-driven convergence for the single-node xworkmate-remote-desktop stack:
+#   Fluxgate v0.2.2 (edge :80/:443 + Certbot HTTP-01 hooks)
+#   xworkmate-bridge (127.0.0.1:8787)
+#   xworkmate-xvfb (:1 1280x720x24 + openbox)
+#   xworkmate-remote-desktop (127.0.0.1:8090)
+#   xworkmate-web (DSH 0.4.0-rc.1 / distro v1.2.7, 127.0.0.1:3000)
+#   ansible-pull-xworkmate-remote-desktop.timer (OnBootSec=2min, OnUnitActiveSec=15min)
+#
+# Target hosts must come from Terraform CMDB or an ephemeral cloud-verified inventory.
+# Secret files (/etc/xworkmate/bridge.env, /opt/xworkmate/ai-desktop/secrets/xrd_token)
+# are provisioned via Vault or directly on-host (mode 0600); this playbook never embeds secrets.
+- name: Deploy xworkmate-remote-desktop single-node stack
+  hosts: "{{ xworkmate_rd_target_hosts | default('xworkmate_remote_desktop', true) }}"
+  become: true
+  gather_facts: true
+  module_defaults:
+    ansible.builtin.apt:
+      lock_timeout: "{{ xworkmate_rd_apt_lock_timeout | default(300) | int }}"
+  roles:
+    - role: vhosts/xworkmate_remote_desktop_node

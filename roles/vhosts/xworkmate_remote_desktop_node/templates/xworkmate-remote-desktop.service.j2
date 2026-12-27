@@ -1,0 +1,28 @@
+[Unit]
+Description=XWorkmate Remote Desktop Service (Loopback)
+Requires=xworkmate-xvfb.service
+After=network-online.target xworkmate-xvfb.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory={{ xworkmate_rd_work_dir }}
+Environment="XRD_LISTEN={{ xworkmate_rd_listen_host }}:{{ xworkmate_rd_listen_port }}"
+Environment="XRD_DISPLAY={{ xworkmate_rd_xvfb_display }}"
+Environment="XRD_TOKEN_FILE={{ xworkmate_rd_token_file }}"
+Environment="XRD_ACCOUNTS_URL={{ xworkmate_rd_accounts_url }}"
+Environment="XRD_LOGIN_URL={{ xworkmate_rd_login_url | replace('%', '%%') }}"
+Environment="XRD_NAT1TO1_IP={{ xworkmate_rd_nat1to1_ip }}"
+Environment="XRD_USE_GPU={{ xworkmate_rd_use_gpu }}"
+Environment="XRD_CAPTURE_TOOL={{ xworkmate_rd_capture_tool }}"
+ExecStart={{ xworkmate_rd_binary }}
+Restart=always
+RestartSec=3s
+MemoryMax={{ xworkmate_rd_memory_max }}
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,103 @@
+---
+# Required host-specific inputs — NEVER hardcode cloud IPs, instance IDs, or secrets here.
+xworkmate_rd_domain: ""
+xworkmate_rd_nat1to1_ip: ""
+xworkmate_rd_accounts_url: "https://accounts.svc.plus"
+xworkmate_rd_login_url: "https://xworkmate.svc.plus/login?redirect=%2Fai-workspace"
+xworkmate_rd_bridge_allowed_origins: ""
+
+# Control flags (pull_xworkmate_remote_desktop.yml disables package/binary downloads by default)
+xworkmate_rd_manage_binaries: true
+xworkmate_rd_manage_packages: true
+xworkmate_rd_manage_certbot_hooks: true
+xworkmate_rd_pull_enabled: true
+xworkmate_rd_apt_lock_timeout: 300
+
+# Fluxgate v0.2.2 edge proxy
+xworkmate_rd_fluxgate_repo: "shipyard-platform/fluxgate"
+xworkmate_rd_fluxgate_version: "v0.2.2"
+xworkmate_rd_fluxgate_asset: "fluxgate-linux-amd64"
+xworkmate_rd_fluxgate_download_url: "https://github.com/{{ xworkmate_rd_fluxgate_repo }}/releases/download/{{ xworkmate_rd_fluxgate_version }}/{{ xworkmate_rd_fluxgate_asset }}"
+xworkmate_rd_fluxgate_sha256: "sha256:057201b459247e314373ec0cabc4412780742858ee7a67fb4a55ae843f66d458"
+xworkmate_rd_fluxgate_binary: "/usr/local/bin/fluxgate"
+xworkmate_rd_fluxgate_config_dir: "/etc/fluxgate"
+xworkmate_rd_fluxgate_config_file: "{{ xworkmate_rd_fluxgate_config_dir }}/Fluxgatefile"
+xworkmate_rd_fluxgate_tls_dir: "{{ xworkmate_rd_fluxgate_config_dir }}/tls"
+xworkmate_rd_fluxgate_tls_cert: "{{ xworkmate_rd_fluxgate_tls_dir }}/server.crt"
+xworkmate_rd_fluxgate_tls_key: "{{ xworkmate_rd_fluxgate_tls_dir }}/server.key"
+xworkmate_rd_fluxgate_http_port: 80
+xworkmate_rd_fluxgate_https_port: 443
+xworkmate_rd_fluxgate_grace_period: "15s"
+xworkmate_rd_fluxgate_log_level: "INFO"
+xworkmate_rd_fluxgate_memory_max: "512M"
+xworkmate_rd_fluxgate_limit_nofile: 65536
+
+# xworkmate-bridge (127.0.0.1:8787)
+xworkmate_rd_bridge_repo: "shipyard-products/xworkmate-bridge"
+xworkmate_rd_bridge_release_tag: "runtime-0922129732f7"
+xworkmate_rd_bridge_archive_url: "https://github.com/{{ xworkmate_rd_bridge_repo }}/releases/download/{{ xworkmate_rd_bridge_release_tag }}/xworkmate-bridge-linux-amd64.tar.gz"
+xworkmate_rd_bridge_checksums_url: "https://github.com/{{ xworkmate_rd_bridge_repo }}/releases/download/{{ xworkmate_rd_bridge_release_tag }}/SHA256SUMS"
+xworkmate_rd_bridge_binary: "/usr/local/bin/xworkmate-bridge"
+xworkmate_rd_bridge_env_file: "/etc/xworkmate/bridge.env"
+xworkmate_rd_bridge_sync_vault_token: false
+xworkmate_rd_bridge_accounts_service_token_vault_path: "kv/prod/accounts/runtime"
+xworkmate_rd_bridge_accounts_service_token_vault_key: "INTERNAL_SERVICE_TOKEN"
+xworkmate_rd_bridge_listen_host: "127.0.0.1"
+xworkmate_rd_bridge_listen_port: 8787
+xworkmate_rd_bridge_memory_max: "512M"
+xworkmate_rd_bridge_work_dir: "/opt/xworkmate/bridge"
+
+# Xvfb + Openbox virtual display
+xworkmate_rd_xvfb_display: ":1"
+xworkmate_rd_xvfb_geometry: "1280x720x24"
+xworkmate_rd_xvfb_wrapper: "/usr/local/bin/xworkmate-xvfb-session"
+xworkmate_rd_xvfb_memory_max: "512M"
+xworkmate_rd_desktop_apt_packages:
+  - xvfb
+  - openbox
+  - xdotool
+  - gstreamer1.0-tools
+  - gstreamer1.0-plugins-base
+  - gstreamer1.0-plugins-good
+  - gstreamer1.0-plugins-ugly
+  - gstreamer1.0-x
+  - x11-utils
+  - scrot
+  - xclip
+
+# xworkmate-remote-desktop (127.0.0.1:8090)
+xworkmate_rd_binary: "/usr/local/bin/xworkmate-remote-desktop"
+xworkmate_rd_binary_url: ""
+xworkmate_rd_remote_desktop_sha256: "sha256:603e8c68b9aa4f09558109828d8f9a4a70077c8c5eff9f02a088be61488dee48"
+xworkmate_rd_listen_host: "127.0.0.1"
+xworkmate_rd_listen_port: 8090
+xworkmate_rd_token_file: "/opt/xworkmate/ai-desktop/secrets/xrd_token"
+xworkmate_rd_use_gpu: "false"
+xworkmate_rd_capture_tool: "gstreamer"
+xworkmate_rd_memory_max: "768M"
+xworkmate_rd_work_dir: "/opt/xworkmate/ai-desktop"
+
+# XWorkmate Web (DSH 0.4.0-rc.1 / distro v1.2.7, 127.0.0.1:3000)
+xworkmate_rd_web_user: "xworkmate-web"
+xworkmate_rd_web_group: "xworkmate-web"
+xworkmate_rd_web_install_dir: "/opt/xworkmate/web/dsh-distro"
+xworkmate_rd_web_dsh_home: "/opt/xworkmate/web/dsh-home"
+xworkmate_rd_web_profile: "xworkmate-distro"
+xworkmate_rd_web_listen_host: "127.0.0.1"
+xworkmate_rd_web_listen_port: 3000
+xworkmate_rd_web_node_bin: "/usr/bin/node"
+xworkmate_rd_web_max_http_header_size: 131072
+xworkmate_rd_web_memory_max: "1800M"
+xworkmate_rd_web_health_path: "/api/mobile/v1/health"
+
+# ansible-pull systemd timer
+xworkmate_rd_pull_timer_name: "ansible-pull-xworkmate-remote-desktop"
+xworkmate_rd_pull_repo_url: "https://github.com/shipyard-platform/playbooks.git"
+xworkmate_rd_pull_checkout: "main"
+xworkmate_rd_pull_checkout_dir: "/var/lib/ansible-pull/playbooks"
+xworkmate_rd_pull_playbook: "pull_xworkmate_remote_desktop.yml"
+xworkmate_rd_pull_env_file: "/etc/xworkmate/pull-config.env"
+xworkmate_rd_pull_on_boot_sec: "2min"
+xworkmate_rd_pull_on_unit_active_sec: "15min"
+xworkmate_rd_pull_randomized_delay_sec: "60s"
+xworkmate_rd_pull_timeout_sec: 900

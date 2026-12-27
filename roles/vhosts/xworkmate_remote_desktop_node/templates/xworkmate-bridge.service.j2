@@ -1,0 +1,20 @@
+[Unit]
+Description=XWorkmate Bridge (Loopback Control Plane)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory={{ xworkmate_rd_bridge_work_dir }}
+EnvironmentFile={{ xworkmate_rd_bridge_env_file }}
+ExecStart={{ xworkmate_rd_bridge_binary }} serve -listen {{ xworkmate_rd_bridge_listen_host }}:{{ xworkmate_rd_bridge_listen_port }}
+Restart=always
+RestartSec=3s
+MemoryMax={{ xworkmate_rd_bridge_memory_max }}
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

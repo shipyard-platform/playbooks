@@ -1,0 +1,25 @@
+[Unit]
+Description=XWorkmate Web (DSH 0.4.0-rc.1 Loopback Server)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ xworkmate_rd_web_user }}
+Group={{ xworkmate_rd_web_group }}
+WorkingDirectory={{ xworkmate_rd_web_install_dir }}
+Environment="NODE_ENV=production"
+Environment="HOME={{ xworkmate_rd_web_dsh_home }}"
+Environment="DSH_HOME={{ xworkmate_rd_web_dsh_home }}"
+Environment="DSH_HOST={{ xworkmate_rd_web_listen_host }}"
+Environment="DSH_PORT={{ xworkmate_rd_web_listen_port }}"
+Environment="DSH_PROFILE={{ xworkmate_rd_web_profile }}"
+ExecStartPre={{ xworkmate_rd_web_node_bin }} --input-type=module -e "import { ensureProfileBootReady } from '{{ xworkmate_rd_web_install_dir }}/dist/host.mjs'; ensureProfileBootReady('{{ xworkmate_rd_web_dsh_home }}', '{{ xworkmate_rd_web_profile }}');"
+ExecStart={{ xworkmate_rd_web_node_bin }} --max-http-header-size={{ xworkmate_rd_web_max_http_header_size }} {{ xworkmate_rd_web_install_dir }}/profile/node_modules/@deepseek-ai/dsh/lib/bin.js --profile {{ xworkmate_rd_web_profile }} --no-open --host {{ xworkmate_rd_web_listen_host }} --port {{ xworkmate_rd_web_listen_port }} --public-url https://{{ xworkmate_rd_domain }} --trusted-host {{ xworkmate_rd_domain }}
+Restart=always
+RestartSec=5
+MemoryMax={{ xworkmate_rd_web_memory_max }}
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

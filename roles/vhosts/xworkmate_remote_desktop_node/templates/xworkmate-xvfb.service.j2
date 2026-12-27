@@ -1,0 +1,18 @@
+[Unit]
+Description=XWorkmate Xvfb + Openbox Virtual Display
+After=local-fs.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+Environment="XRD_DISPLAY={{ xworkmate_rd_xvfb_display }}"
+Environment="XRD_XVFB_GEOMETRY={{ xworkmate_rd_xvfb_geometry }}"
+ExecStart={{ xworkmate_rd_xvfb_wrapper }}
+Restart=always
+RestartSec=3s
+MemoryMax={{ xworkmate_rd_xvfb_memory_max }}
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

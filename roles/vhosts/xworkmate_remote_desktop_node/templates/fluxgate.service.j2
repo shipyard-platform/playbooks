@@ -1,0 +1,25 @@
+[Unit]
+Description=Fluxgate Reverse Proxy (Edge TLS Termination)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStartPre={{ xworkmate_rd_fluxgate_binary }} validate --config {{ xworkmate_rd_fluxgate_config_file }}
+ExecStart={{ xworkmate_rd_fluxgate_binary }} run --config {{ xworkmate_rd_fluxgate_config_file }}
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=3s
+MemoryMax={{ xworkmate_rd_fluxgate_memory_max }}
+LimitNOFILE={{ xworkmate_rd_fluxgate_limit_nofile }}
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+ProtectSystem=strict
+ReadWritePaths={{ xworkmate_rd_fluxgate_config_dir }} /run
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+TimeoutStopSec=20s
+
+[Install]
+WantedBy=multi-user.target

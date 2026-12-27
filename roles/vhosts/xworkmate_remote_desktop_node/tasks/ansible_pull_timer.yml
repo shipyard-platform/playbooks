@@ -1,0 +1,69 @@
+---
+- name: Install git and ansible-core prerequisites for ansible-pull
+  ansible.builtin.apt:
+    name:
+      - git
+      - ansible-core
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+    install_recommends: false
+  when:
+    - xworkmate_rd_manage_packages | bool
+    - ansible_facts['os_family'] == 'Debian'
+  tags: [install]
+
+- name: Locate ansible-pull executable
+  ansible.builtin.command:
+    argv: [which, ansible-pull]
+  register: xworkmate_rd_ansible_pull_bin
+  changed_when: false
+  failed_when: false
+
+- name: Set resolved ansible-pull executable path
+  ansible.builtin.set_fact:
+    xworkmate_rd_ansible_pull_executable: "{{ xworkmate_rd_ansible_pull_bin.stdout | trim | default('/usr/bin/ansible-pull', true) }}"
+
+- name: Ensure ansible-pull checkout directory exists
+  ansible.builtin.file:
+    path: "{{ xworkmate_rd_pull_checkout_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write non-sensitive pull configuration env file
+  ansible.builtin.copy:
+    dest: "{{ xworkmate_rd_pull_env_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      XWORKMATE_RD_DOMAIN={{ xworkmate_rd_domain }}
+      XWORKMATE_RD_NAT1TO1_IP={{ xworkmate_rd_nat1to1_ip }}
+      XWORKMATE_RD_ACCOUNTS_URL={{ xworkmate_rd_accounts_url }}
+
+- name: Install ansible-pull-xworkmate-remote-desktop systemd service
+  ansible.builtin.template:
+    src: ansible-pull-xworkmate-remote-desktop.service.j2
+    dest: "/etc/systemd/system/{{ xworkmate_rd_pull_timer_name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd daemon
+
+- name: Install ansible-pull-xworkmate-remote-desktop systemd timer
+  ansible.builtin.template:
+    src: ansible-pull-xworkmate-remote-desktop.timer.j2
+    dest: "/etc/systemd/system/{{ xworkmate_rd_pull_timer_name }}.timer"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd daemon
+
+- name: Enable and start ansible-pull-xworkmate-remote-desktop timer
+  ansible.builtin.systemd_service:
+    name: "{{ xworkmate_rd_pull_timer_name }}.timer"
+    enabled: true
+    state: started
+    daemon_reload: true

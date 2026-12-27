@@ -1,0 +1,41 @@
+---
+- name: Assert required xworkmate-remote-desktop inputs
+  ansible.builtin.assert:
+    that:
+      - xworkmate_rd_domain | string | trim | length > 0
+      - xworkmate_rd_nat1to1_ip | string | trim | length > 0
+      - xworkmate_rd_accounts_url is match('^https://')
+    fail_msg: >-
+      xworkmate_rd_domain and xworkmate_rd_nat1to1_ip must be supplied explicitly
+      (from Terraform CMDB, host_vars, /etc/xworkmate/pull-config.env, or --extra-vars).
+      Do not hardcode cloud IPs or production domains in role defaults.
+  tags: [always]
+
+- name: Configure Fluxgate v0.2.2 edge proxy and Certbot renewal hooks
+  ansible.builtin.import_tasks: fluxgate_edge.yml
+  tags: [fluxgate, install, configure]
+
+- name: Configure xworkmate-bridge loopback service
+  ansible.builtin.import_tasks: bridge.yml
+  tags: [bridge, install, configure]
+
+- name: Configure Xvfb and xworkmate-remote-desktop loopback services
+  ansible.builtin.import_tasks: desktop.yml
+  tags: [desktop, install, configure]
+
+- name: Configure xworkmate-web (DSH 0.4.0-rc.1) loopback service
+  ansible.builtin.import_tasks: web.yml
+  tags: [web, install, configure]
+
+- name: Configure periodic ansible-pull drift alignment timer
+  ansible.builtin.import_tasks: ansible_pull_timer.yml
+  when: xworkmate_rd_pull_enabled | bool
+  tags: [ansible_pull, configure]
+
+- name: Flush pending systemd reloads and service handlers
+  ansible.builtin.meta: flush_handlers
+  tags: [install, configure]
+
+- name: Validate runtime state and loopback isolation
+  ansible.builtin.import_tasks: validate.yml
+  tags: [validate]

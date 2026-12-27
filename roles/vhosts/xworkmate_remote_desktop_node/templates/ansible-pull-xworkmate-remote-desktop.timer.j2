@@ -1,0 +1,12 @@
+[Unit]
+Description=Run ansible-pull drift alignment for xworkmate-remote-desktop every {{ xworkmate_rd_pull_on_unit_active_sec }}
+
+[Timer]
+OnBootSec={{ xworkmate_rd_pull_on_boot_sec }}
+OnUnitActiveSec={{ xworkmate_rd_pull_on_unit_active_sec }}
+RandomizedDelaySec={{ xworkmate_rd_pull_randomized_delay_sec }}
+Persistent=true
+Unit={{ xworkmate_rd_pull_timer_name }}.service
+
+[Install]
+WantedBy=timers.target

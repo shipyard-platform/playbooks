@@ -1,0 +1,55 @@
+---
+- name: Ensure xworkmate-web system group exists
+  ansible.builtin.group:
+    name: "{{ xworkmate_rd_web_group }}"
+    system: true
+    state: present
+
+- name: Ensure xworkmate-web system user exists
+  ansible.builtin.user:
+    name: "{{ xworkmate_rd_web_user }}"
+    group: "{{ xworkmate_rd_web_group }}"
+    home: "{{ xworkmate_rd_web_dsh_home }}"
+    shell: /usr/sbin/nologin
+    system: true
+    create_home: false
+    state: present
+
+- name: Ensure DSH_HOME directory exists with restricted permissions
+  ansible.builtin.file:
+    path: "{{ xworkmate_rd_web_dsh_home }}"
+    state: directory
+    owner: "{{ xworkmate_rd_web_user }}"
+    group: "{{ xworkmate_rd_web_group }}"
+    mode: "0750"
+
+- name: Stat DSH distro installation directory
+  ansible.builtin.stat:
+    path: "{{ xworkmate_rd_web_install_dir }}/dist/host.mjs"
+  register: xworkmate_rd_web_host_stat
+
+- name: Assert DSH distro installation is present
+  ansible.builtin.assert:
+    that:
+      - xworkmate_rd_web_host_stat.stat.exists
+    fail_msg: >-
+      Missing {{ xworkmate_rd_web_install_dir }}/dist/host.mjs.
+      Sync and install xworkmate-distro (DSH 0.4.0-rc.1) before configuring xworkmate-web.service.
+
+- name: Install xworkmate-web systemd unit
+  ansible.builtin.template:
+    src: xworkmate-web.service.j2
+    dest: /etc/systemd/system/xworkmate-web.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd daemon
+    - Restart xworkmate-web
+
+- name: Enable and start xworkmate-web service
+  ansible.builtin.systemd_service:
+    name: xworkmate-web.service
+    enabled: true
+    state: started
+    daemon_reload: true
