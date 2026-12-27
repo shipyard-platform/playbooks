@@ -1,0 +1,19 @@
+[Unit]
+Description=litellm-rs Headless Multi-Tenant AI Gateway (co-located, designed for future host separation)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile={{ xworkmate_rd_litellm_rs_env_file }}
+ExecStart={{ xworkmate_rd_litellm_rs_bin }}
+Restart=always
+RestartSec=3
+MemoryMax={{ xworkmate_rd_litellm_rs_memory_max }}
+NoNewPrivileges=true
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=litellm-rs
+
+[Install]
+WantedBy=multi-user.target
