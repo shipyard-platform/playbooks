@@ -1,6 +1,6 @@
 # xworkmate_remote_desktop_node
 
-Single-node host convergence role for the `xworkmate-remote-desktop` stack:
+Single-node **pure systemd** host convergence role (no Docker, no container runtime, no Caddy, no MausBot, no OpenClaw) for the `xworkmate-remote-desktop` stack:
 
 - **Edge proxy**: Fluxgate `v0.2.2` (`:80` HTTP → HTTPS `308`, `:443` TLS with route table) + Certbot HTTP-01 standalone renewal hooks (`certbot.timer`). No Caddy, no MausBot, no OpenClaw.
 - **Loopback backends** (strictly bound to `127.0.0.1`):

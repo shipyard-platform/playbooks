@@ -14,14 +14,17 @@
     - xworkmate-remote-desktop.service
     - xworkmate-web.service
 
-- name: Assert forbidden legacy services are not running
+- name: Assert forbidden legacy and container services are not running
   ansible.builtin.assert:
     that:
       - item not in ansible_facts.services or ansible_facts.services[item].state != 'running'
-    fail_msg: "Forbidden legacy service {{ item }} must not run on this node."
+    fail_msg: "Forbidden service {{ item }} must not run on this pure-systemd node."
   loop:
     - caddy.service
     - mausbot.service
+    - docker.service
+    - docker.socket
+    - containerd.service
 
 - name: Verify Fluxgate edge health endpoint
   ansible.builtin.uri:
