@@ -4,7 +4,8 @@ xworkmate_rd_domain: ""
 xworkmate_rd_nat1to1_ip: ""
 xworkmate_rd_accounts_url: "https://accounts.svc.plus"
 xworkmate_rd_login_url: "https://xworkmate.svc.plus/login?redirect=%2Fai-workspace"
-xworkmate_rd_bridge_allowed_origins: ""
+xworkmate_rd_bridge_allowed_origins: "https://xworkmate-remote-desktop.svc.plus,https://xworkmate.svc.plus,https://console.svc.plus"
+xworkmate_rd_bridge_dsh_harness_url: "http://127.0.0.1:3000"
 
 # Control flags (pull_xworkmate_remote_desktop.yml disables package/binary downloads by default)
 xworkmate_rd_manage_binaries: true

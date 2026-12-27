@@ -32,6 +32,25 @@
     group: root
     mode: "0755"
 
+- name: Align non-secret bridge routing env keys (ACP_ALLOWED_ORIGINS, BRIDGE_DSH_HARNESS_URL)
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - /usr/local/lib/xworkmate-upsert-env-key.py
+      - "{{ xworkmate_rd_bridge_env_file }}"
+      - "{{ item.key }}"
+    stdin: "{{ item.value }}"
+  loop:
+    - key: ACP_ALLOWED_ORIGINS
+      value: "{{ xworkmate_rd_bridge_allowed_origins }}"
+    - key: BRIDGE_DSH_HARNESS_URL
+      value: "{{ xworkmate_rd_bridge_dsh_harness_url }}"
+  register: xworkmate_rd_bridge_nonsecret_env
+  changed_when: "'changed' in (xworkmate_rd_bridge_nonsecret_env.stdout | default(''))"
+  when:
+    - item.value | length > 0
+  notify: Restart xworkmate-bridge
+
 - name: Optionally upsert BRIDGE_ACCOUNTS_SERVICE_TOKEN from Vault (no_log)
   ansible.builtin.command:
     argv:
