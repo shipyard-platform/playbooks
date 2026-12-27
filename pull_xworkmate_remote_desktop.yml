@@ -1,0 +1,24 @@
+---
+# Local ansible-pull drift-alignment entrypoint for xworkmate-remote-desktop.
+#
+# Invoked by ansible-pull-xworkmate-remote-desktop.timer:
+#   ansible-pull -U <repo_url> -C <checkout> -d /var/lib/ansible-pull/playbooks \
+#     -i localhost, pull_xworkmate_remote_desktop.yml
+#
+# Non-sensitive host inputs are read from /etc/xworkmate/pull-config.env (if present)
+# or passed via --extra-vars. Never overwrites existing 0600 secret files, never
+# restarts unrelated services, and validates Fluxgatefile before SIGHUP reload.
+- name: Reconcile xworkmate-remote-desktop host configuration drift
+  hosts: localhost
+  connection: local
+  become: true
+  gather_facts: true
+  vars:
+    xworkmate_rd_domain: "{{ lookup('ansible.builtin.env', 'XWORKMATE_RD_DOMAIN') | default('', true) }}"
+    xworkmate_rd_nat1to1_ip: "{{ lookup('ansible.builtin.env', 'XWORKMATE_RD_NAT1TO1_IP') | default('', true) }}"
+    xworkmate_rd_accounts_url: "{{ lookup('ansible.builtin.env', 'XWORKMATE_RD_ACCOUNTS_URL') | default('https://accounts.svc.plus', true) }}"
+    xworkmate_rd_bridge_allowed_origins: "{{ lookup('ansible.builtin.env', 'XWORKMATE_RD_BRIDGE_ALLOWED_ORIGINS') | default('', true) }}"
+    xworkmate_rd_manage_binaries: false
+    xworkmate_rd_manage_packages: false
+  roles:
+    - role: vhosts/xworkmate_remote_desktop_node

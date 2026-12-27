@@ -1,0 +1,86 @@
+---
+- name: Gather systemd service facts
+  ansible.builtin.service_facts: {}
+
+- name: Assert required services are running
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.services[item].state == 'running'
+    fail_msg: "Required service {{ item }} is not running."
+  loop:
+    - fluxgate.service
+    - xworkmate-bridge.service
+    - xworkmate-xvfb.service
+    - xworkmate-remote-desktop.service
+    - xworkmate-web.service
+
+- name: Assert forbidden legacy and container services are not running
+  ansible.builtin.assert:
+    that:
+      - item not in ansible_facts.services or ansible_facts.services[item].state != 'running'
+    fail_msg: "Forbidden service {{ item }} must not run on this pure-systemd node."
+  loop:
+    - caddy.service
+    - mausbot.service
+    - docker.service
+    - docker.socket
+    - containerd.service
+
+- name: Verify Fluxgate edge health endpoint
+  ansible.builtin.uri:
+    url: "https://{{ xworkmate_rd_domain }}/healthz"
+    status_code: 200
+    validate_certs: true
+    timeout: 10
+
+- name: Verify legacy /acp-server/* path is blocked with HTTP 410
+  ansible.builtin.uri:
+    url: "https://{{ xworkmate_rd_domain }}/acp-server/health"
+    status_code: 410
+    validate_certs: true
+    timeout: 10
+
+- name: Verify xworkmate-bridge loopback responds
+  ansible.builtin.uri:
+    url: "http://{{ xworkmate_rd_bridge_listen_host }}:{{ xworkmate_rd_bridge_listen_port }}/"
+    status_code: 200
+    timeout: 5
+
+- name: Verify xworkmate-remote-desktop loopback OpenAPI endpoint
+  ansible.builtin.uri:
+    url: "http://{{ xworkmate_rd_listen_host }}:{{ xworkmate_rd_listen_port }}/api/v1/openapi.json"
+    status_code: 200
+    timeout: 5
+
+- name: Verify public auth status endpoint never exposes a token field
+  ansible.builtin.uri:
+    url: "https://{{ xworkmate_rd_domain }}/api/v1/auth/status"
+    status_code: 200
+    validate_certs: true
+    return_content: true
+    timeout: 10
+  register: xworkmate_rd_auth_status_resp
+
+- name: Assert auth status response omits token key
+  ansible.builtin.assert:
+    that:
+      - "'token' not in (xworkmate_rd_auth_status_resp.json | default({}))"
+    fail_msg: "Security regression: /api/v1/auth/status returned a token field!"
+
+- name: Verify protected auth and account endpoints reject unauthenticated access
+  ansible.builtin.uri:
+    url: "https://{{ xworkmate_rd_domain }}{{ item }}"
+    status_code: 401
+    validate_certs: true
+    timeout: 10
+  loop:
+    - /api/v1/auth/me
+    - /api/auth/me
+    - /api/v1/account/devices
+    - /api/account/devices
+
+- name: Verify xworkmate-web loopback mobile health endpoint
+  ansible.builtin.uri:
+    url: "http://{{ xworkmate_rd_web_listen_host }}:{{ xworkmate_rd_web_listen_port }}{{ xworkmate_rd_web_health_path }}"
+    status_code: 200
+    timeout: 5

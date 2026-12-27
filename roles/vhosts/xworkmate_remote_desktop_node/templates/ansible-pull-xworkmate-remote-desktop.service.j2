@@ -1,0 +1,15 @@
+[Unit]
+Description=Periodic ansible-pull drift alignment for xworkmate-remote-desktop
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=ANSIBLE_HOST_KEY_CHECKING=False
+EnvironmentFile=-{{ xworkmate_rd_pull_env_file }}
+ExecStart={{ xworkmate_rd_ansible_pull_executable | default('/usr/bin/ansible-pull') }} -U {{ xworkmate_rd_pull_repo_url }} -C {{ xworkmate_rd_pull_checkout }} -d {{ xworkmate_rd_pull_checkout_dir }} -i localhost, {{ xworkmate_rd_pull_playbook }}
+TimeoutStartSec={{ xworkmate_rd_pull_timeout_sec }}
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

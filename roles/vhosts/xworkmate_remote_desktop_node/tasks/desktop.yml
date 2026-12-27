@@ -1,0 +1,99 @@
+---
+- name: Install minimal Xvfb, Openbox, and GStreamer runtime packages
+  ansible.builtin.apt:
+    name: "{{ xworkmate_rd_desktop_apt_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+    install_recommends: false
+  when:
+    - xworkmate_rd_manage_packages | bool
+    - ansible_facts['os_family'] == 'Debian'
+  tags: [install]
+
+- name: Ensure xworkmate-remote-desktop directories exist
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - path: "{{ xworkmate_rd_work_dir }}"
+      mode: "0755"
+    - path: "{{ xworkmate_rd_token_file | dirname }}"
+      mode: "0700"
+
+- name: Install Xvfb + Openbox session wrapper script
+  ansible.builtin.copy:
+    src: xworkmate-xvfb-session.sh
+    dest: "{{ xworkmate_rd_xvfb_wrapper }}"
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Restart xworkmate-xvfb
+
+- name: Install xworkmate-xvfb systemd unit
+  ansible.builtin.template:
+    src: xworkmate-xvfb.service.j2
+    dest: /etc/systemd/system/xworkmate-xvfb.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd daemon
+    - Restart xworkmate-xvfb
+
+- name: Download pinned xworkmate-remote-desktop binary when URL is configured
+  ansible.builtin.get_url:
+    url: "{{ xworkmate_rd_binary_url }}"
+    dest: "{{ xworkmate_rd_binary }}"
+    checksum: "{{ xworkmate_rd_remote_desktop_sha256 }}"
+    owner: root
+    group: root
+    mode: "0755"
+    timeout: 120
+  when:
+    - xworkmate_rd_manage_binaries | bool
+    - xworkmate_rd_binary_url | string | trim | length > 0
+  notify: Restart xworkmate-remote-desktop
+  tags: [install]
+
+- name: Stat xworkmate-remote-desktop token file (without reading secret)
+  ansible.builtin.stat:
+    path: "{{ xworkmate_rd_token_file }}"
+  register: xworkmate_rd_token_stat
+
+- name: Assert xworkmate-remote-desktop token file exists with mode 0600
+  ansible.builtin.assert:
+    that:
+      - xworkmate_rd_token_stat.stat.exists
+      - xworkmate_rd_token_stat.stat.mode == '0600'
+    fail_msg: >-
+      {{ xworkmate_rd_token_file }} must exist with mode 0600 (root:root)
+      and be provisioned via Vault or on-host generation.
+
+- name: Install xworkmate-remote-desktop systemd unit
+  ansible.builtin.template:
+    src: xworkmate-remote-desktop.service.j2
+    dest: /etc/systemd/system/xworkmate-remote-desktop.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd daemon
+    - Restart xworkmate-remote-desktop
+
+- name: Enable and start xworkmate-xvfb service
+  ansible.builtin.systemd_service:
+    name: xworkmate-xvfb.service
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Enable and start xworkmate-remote-desktop service
+  ansible.builtin.systemd_service:
+    name: xworkmate-remote-desktop.service
+    enabled: true
+    state: started
+    daemon_reload: true

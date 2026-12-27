@@ -1,0 +1,88 @@
+---
+- name: Ensure xworkmate-bridge directories exist
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - path: /etc/xworkmate
+      mode: "0755"
+    - path: "{{ xworkmate_rd_bridge_work_dir }}"
+      mode: "0755"
+
+- name: Install pinned xworkmate-bridge binary via checksum-verified script
+  ansible.builtin.script: >-
+    install-xworkmate-bridge.sh
+    {{ xworkmate_rd_bridge_archive_url | quote }}
+    {{ xworkmate_rd_bridge_checksums_url | quote }}
+    {{ xworkmate_rd_bridge_binary | quote }}
+  args:
+    creates: "{{ xworkmate_rd_bridge_binary }}"
+  when: xworkmate_rd_manage_binaries | bool
+  notify: Restart xworkmate-bridge
+  tags: [install]
+
+- name: Install atomic env-key upsert helper script
+  ansible.builtin.copy:
+    src: upsert-env-key.py
+    dest: /usr/local/lib/xworkmate-upsert-env-key.py
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Optionally upsert BRIDGE_ACCOUNTS_SERVICE_TOKEN from Vault (no_log)
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - /usr/local/lib/xworkmate-upsert-env-key.py
+      - "{{ xworkmate_rd_bridge_env_file }}"
+      - BRIDGE_ACCOUNTS_SERVICE_TOKEN
+    stdin: "{{ xworkmate_rd_bridge_service_token_input }}"
+  vars:
+    xworkmate_rd_bridge_service_token_input: >-
+      {{ lookup('ansible.builtin.env', 'BRIDGE_ACCOUNTS_SERVICE_TOKEN')
+         | default(lookup('community.hashi_vault.vault_kv2_get',
+                          xworkmate_rd_bridge_accounts_service_token_vault_path | regex_replace('^kv/', ''),
+                          engine_mount_point='kv').secret[xworkmate_rd_bridge_accounts_service_token_vault_key]
+                   if (xworkmate_rd_bridge_sync_vault_token | bool) else '', true) }}
+  register: xworkmate_rd_bridge_token_sync
+  changed_when: "'changed' in (xworkmate_rd_bridge_token_sync.stdout | default(''))"
+  no_log: true
+  when:
+    - xworkmate_rd_bridge_sync_vault_token | bool
+    - xworkmate_rd_bridge_service_token_input | length > 0
+  notify: Restart xworkmate-bridge
+
+- name: Stat xworkmate-bridge environment file (without reading secrets)
+  ansible.builtin.stat:
+    path: "{{ xworkmate_rd_bridge_env_file }}"
+  register: xworkmate_rd_bridge_env_stat
+
+- name: Assert xworkmate-bridge environment file exists with mode 0600
+  ansible.builtin.assert:
+    that:
+      - xworkmate_rd_bridge_env_stat.stat.exists
+      - xworkmate_rd_bridge_env_stat.stat.mode == '0600'
+    fail_msg: >-
+      {{ xworkmate_rd_bridge_env_file }} must exist with mode 0600 (root:root)
+      and contain BRIDGE_AUTH_TOKEN provisioned via Vault or on-host generation.
+
+- name: Install xworkmate-bridge systemd unit
+  ansible.builtin.template:
+    src: xworkmate-bridge.service.j2
+    dest: /etc/systemd/system/xworkmate-bridge.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd daemon
+    - Restart xworkmate-bridge
+
+- name: Enable and start xworkmate-bridge service
+  ansible.builtin.systemd_service:
+    name: xworkmate-bridge.service
+    enabled: true
+    state: started
+    daemon_reload: true

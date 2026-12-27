@@ -1,0 +1,112 @@
+---
+- name: Ensure Fluxgate directories exist
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - path: "{{ xworkmate_rd_fluxgate_config_dir }}"
+      mode: "0755"
+    - path: "{{ xworkmate_rd_fluxgate_tls_dir }}"
+      mode: "0755"
+
+- name: Download pinned Fluxgate v0.2.2 binary
+  ansible.builtin.get_url:
+    url: "{{ xworkmate_rd_fluxgate_download_url }}"
+    dest: "{{ xworkmate_rd_fluxgate_binary }}"
+    checksum: "{{ xworkmate_rd_fluxgate_sha256 }}"
+    owner: root
+    group: root
+    mode: "0755"
+    timeout: 120
+  when: xworkmate_rd_manage_binaries | bool
+  notify: Restart Fluxgate
+  tags: [install]
+
+- name: Verify Fluxgate TLS certificate and key exist
+  ansible.builtin.stat:
+    path: "{{ item.path }}"
+  loop:
+    - path: "{{ xworkmate_rd_fluxgate_tls_cert }}"
+      expected_mode: "0644"
+    - path: "{{ xworkmate_rd_fluxgate_tls_key }}"
+      expected_mode: "0600"
+  register: xworkmate_rd_tls_stats
+
+- name: Assert Fluxgate TLS certificate and key are provisioned
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+      - item.stat.mode == item.item.expected_mode
+    fail_msg: >-
+      Missing or mis-permissioned TLS file {{ item.item.path }}
+      (expected mode {{ item.item.expected_mode }}). Provision via Certbot HTTP-01 or Vault first.
+  loop: "{{ xworkmate_rd_tls_stats.results }}"
+  loop_control:
+    label: "{{ item.item.path }}"
+
+- name: Render Fluxgatefile with offline validation before replacement
+  ansible.builtin.template:
+    src: Fluxgatefile.j2
+    dest: "{{ xworkmate_rd_fluxgate_config_file }}"
+    owner: root
+    group: root
+    mode: "0644"
+    validate: "{{ xworkmate_rd_fluxgate_binary }} validate --config %s"
+  notify: Reload Fluxgate
+
+- name: Install Fluxgate systemd unit
+  ansible.builtin.template:
+    src: fluxgate.service.j2
+    dest: /etc/systemd/system/fluxgate.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd daemon
+    - Restart Fluxgate
+
+- name: Ensure Certbot renewal hook directories exist
+  ansible.builtin.file:
+    path: "/etc/letsencrypt/renewal-hooks/{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - pre
+    - deploy
+    - post
+  when: xworkmate_rd_manage_certbot_hooks | bool
+
+- name: Install Certbot standalone HTTP-01 renewal hooks for Fluxgate
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - src: 10-stop-fluxgate.sh
+      dest: /etc/letsencrypt/renewal-hooks/pre/10-stop-fluxgate.sh
+    - src: 10-install-fluxgate-cert.sh
+      dest: /etc/letsencrypt/renewal-hooks/deploy/10-install-fluxgate-cert.sh
+    - src: 10-start-fluxgate.sh
+      dest: /etc/letsencrypt/renewal-hooks/post/10-start-fluxgate.sh
+  when: xworkmate_rd_manage_certbot_hooks | bool
+
+- name: Enable and start Fluxgate service
+  ansible.builtin.systemd_service:
+    name: fluxgate.service
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Enable and start certbot.timer
+  ansible.builtin.systemd_service:
+    name: certbot.timer
+    enabled: true
+    state: started
+  when: xworkmate_rd_manage_certbot_hooks | bool
