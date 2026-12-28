@@ -51,6 +51,40 @@
     - item.value | length > 0
   notify: Restart xworkmate-bridge
 
+- name: Align non-secret bridge OpenTelemetry env keys (Pattern A loopback Collector)
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - /usr/local/lib/xworkmate-upsert-env-key.py
+      - "{{ xworkmate_rd_bridge_env_file }}"
+      - "{{ item.key }}"
+    stdin: "{{ item.value }}"
+  loop:
+    - key: OTEL_SDK_DISABLED
+      value: "{{ xworkmate_rd_bridge_otel_sdk_disabled }}"
+    - key: OTEL_SERVICE_NAME
+      value: "{{ xworkmate_rd_bridge_otel_service_name }}"
+    - key: OTEL_RESOURCE_ATTRIBUTES
+      value: >-
+        {{ 'deployment.environment=' ~ (xworkmate_rd_bridge_otel_environment | trim) ~ ',service.version=' ~ (xworkmate_rd_bridge_otel_service_version | trim)
+           if (xworkmate_rd_bridge_otel_environment | trim | length) > 0
+           else 'service.version=' ~ (xworkmate_rd_bridge_otel_service_version | trim) }}
+    - key: OTEL_EXPORTER_OTLP_PROTOCOL
+      value: "{{ xworkmate_rd_bridge_otel_protocol }}"
+    - key: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
+      value: "{{ xworkmate_rd_bridge_otel_traces_endpoint }}"
+    - key: OTEL_EXPORTER_OTLP_METRICS_ENDPOINT
+      value: "{{ xworkmate_rd_bridge_otel_metrics_endpoint }}"
+    - key: OTEL_TRACES_SAMPLER
+      value: "{{ xworkmate_rd_bridge_otel_traces_sampler }}"
+    - key: OTEL_TRACES_SAMPLER_ARG
+      value: "{{ xworkmate_rd_bridge_otel_traces_sampler_arg }}"
+  register: xworkmate_rd_bridge_otel_env
+  changed_when: "'changed' in (xworkmate_rd_bridge_otel_env.stdout | default(''))"
+  when:
+    - item.value | string | trim | length > 0
+  notify: Restart xworkmate-bridge
+
 - name: Optionally upsert BRIDGE_ACCOUNTS_SERVICE_TOKEN from Vault (no_log)
   ansible.builtin.command:
     argv:
