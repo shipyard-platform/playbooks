@@ -106,6 +106,9 @@ xworkmate_rd_juicefs_memory_max: "384M"
 # litellm-rs headless Rust multi-tenant AI gateway (co-located, detachable)
 xworkmate_rd_litellm_rs_enabled: true
 xworkmate_rd_litellm_rs_bin: "/usr/local/bin/litellm-rs"
+xworkmate_rd_litellm_rs_listen_host: "127.0.0.1"
+xworkmate_rd_litellm_rs_listen_port: 4000
+xworkmate_rd_litellm_rs_public_prefix: "/_internal/ai-gateway"
 xworkmate_rd_litellm_rs_env_file: "/etc/xworkmate/litellm-rs.env"
 xworkmate_rd_litellm_rs_memory_max: "256M"
 

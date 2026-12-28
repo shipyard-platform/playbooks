@@ -40,6 +40,15 @@
         }
     }
 
+    {% if xworkmate_rd_litellm_rs_enabled | default(true) | bool %}
+    # Authenticated multi-tenant AI Gateway admin/data plane (litellm-rs enforces Bearer auth on all endpoints except /health).
+    handle_path {{ xworkmate_rd_litellm_rs_public_prefix }}/* {
+        reverse_proxy {{ xworkmate_rd_litellm_rs_listen_host }}:{{ xworkmate_rd_litellm_rs_listen_port }} {
+            flush_interval -1
+        }
+    }
+    {% endif %}
+
     handle {
         reverse_proxy {{ xworkmate_rd_web_listen_host }}:{{ xworkmate_rd_web_listen_port }} {
             flush_interval -1
