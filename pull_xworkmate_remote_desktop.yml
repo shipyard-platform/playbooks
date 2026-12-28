@@ -18,6 +18,9 @@
     xworkmate_rd_nat1to1_ip: "{{ lookup('ansible.builtin.env', 'XWORKMATE_RD_NAT1TO1_IP') | default('', true) }}"
     xworkmate_rd_accounts_url: "{{ lookup('ansible.builtin.env', 'XWORKMATE_RD_ACCOUNTS_URL') | default('https://accounts.svc.plus', true) }}"
     xworkmate_rd_bridge_allowed_origins: "{{ lookup('ansible.builtin.env', 'XWORKMATE_RD_BRIDGE_ALLOWED_ORIGINS') | default('', true) }}"
+    xworkmate_rd_bridge_otel_sdk_disabled: "{{ lookup('ansible.builtin.env', 'XWORKMATE_RD_BRIDGE_OTEL_SDK_DISABLED') | default('true', true) }}"
+    xworkmate_rd_bridge_otel_environment: "{{ lookup('ansible.builtin.env', 'XWORKMATE_RD_BRIDGE_OTEL_ENVIRONMENT') | default('', true) }}"
+    xworkmate_rd_bridge_otel_traces_sampler_arg: "{{ lookup('ansible.builtin.env', 'XWORKMATE_RD_BRIDGE_OTEL_SAMPLER_ARG') | default('0.1', true) }}"
     xworkmate_rd_manage_binaries: false
     xworkmate_rd_manage_packages: false
   roles:

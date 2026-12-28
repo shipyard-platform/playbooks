@@ -43,6 +43,17 @@ xworkmate_rd_bridge_env_file: "/etc/xworkmate/bridge.env"
 xworkmate_rd_bridge_sync_vault_token: false
 xworkmate_rd_bridge_accounts_service_token_vault_path: "kv/prod/accounts/runtime"
 xworkmate_rd_bridge_accounts_service_token_vault_key: "INTERNAL_SERVICE_TOKEN"
+# OpenTelemetry Pattern A (co-located loopback OTel Collector 127.0.0.1:4317; default-off until enabled)
+xworkmate_rd_otel_collector_enabled: false
+xworkmate_rd_bridge_otel_sdk_disabled: "true"
+xworkmate_rd_bridge_otel_service_name: "xworkmate-cloud"
+xworkmate_rd_bridge_otel_environment: ""
+xworkmate_rd_bridge_otel_service_version: "v1.1.0"
+xworkmate_rd_bridge_otel_protocol: "grpc"
+xworkmate_rd_bridge_otel_traces_endpoint: "http://127.0.0.1:4317"
+xworkmate_rd_bridge_otel_metrics_endpoint: "http://127.0.0.1:4317"
+xworkmate_rd_bridge_otel_traces_sampler: "parentbased_traceidratio"
+xworkmate_rd_bridge_otel_traces_sampler_arg: "0.1"
 xworkmate_rd_bridge_listen_host: "127.0.0.1"
 xworkmate_rd_bridge_listen_port: 8787
 xworkmate_rd_bridge_memory_max: "512M"

@@ -17,5 +17,41 @@
   module_defaults:
     ansible.builtin.apt:
       lock_timeout: "{{ xworkmate_rd_apt_lock_timeout | default(300) | int }}"
-  roles:
-    - role: vhosts/xworkmate_remote_desktop_node
+  tasks:
+    - name: Optionally deploy co-located loopback OTel Collector (Pattern A 127.0.0.1:4317)
+      ansible.builtin.include_role:
+        name: vhosts/otel-collector
+      vars:
+        group: "{{ xworkmate_rd_otel_collector_group | default('all', true) }}"
+        otel_exporter_otlp_endpoint: "{{ xworkmate_rd_otel_collector_export_endpoint | default('https://obs-ingest.svc.plus/ingest/otlp', true) }}"
+        otel_exporter_otlp_protocol: "{{ xworkmate_rd_otel_collector_export_protocol | default('http/protobuf', true) }}"
+        obs_ingest_username: "{{ lookup('ansible.builtin.env', 'OBS_INGEST_USERNAME') | default('', true) }}"
+        obs_ingest_password: "{{ lookup('ansible.builtin.env', 'OBS_INGEST_PASSWORD') | default('', true) }}"
+        otel_prometheus_node_static_configs: >-
+          {{ xworkmate_rd_otel_prometheus_node_static_configs | default([
+            {
+              'targets': ['127.0.0.1:9100'],
+              'labels': {
+                'service': 'node-exporter',
+                'name': xworkmate_rd_domain | default(inventory_hostname, true),
+                'environment': xworkmate_rd_bridge_otel_environment | default('', true)
+              }
+            }
+          ], true) }}
+        otel_prometheus_process_static_configs: >-
+          {{ xworkmate_rd_otel_prometheus_process_static_configs | default([
+            {
+              'targets': ['127.0.0.1:9256'],
+              'labels': {
+                'service': 'process-exporter',
+                'name': xworkmate_rd_domain | default(inventory_hostname, true),
+                'environment': xworkmate_rd_bridge_otel_environment | default('', true)
+              }
+            }
+          ], true) }}
+      when: xworkmate_rd_otel_collector_enabled | default(false) | bool
+      tags: [otel, otel_collector, install, configure]
+
+    - name: Converge xworkmate-remote-desktop single-node stack
+      ansible.builtin.import_role:
+        name: vhosts/xworkmate_remote_desktop_node

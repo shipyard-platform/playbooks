@@ -30,6 +30,16 @@ Single-node **pure systemd** host convergence role (no Docker, no container runt
 | `xworkmate_rd_bridge_sync_vault_token` | `false` | Opt-in non-echoing (`no_log`) sync of `BRIDGE_ACCOUNTS_SERVICE_TOKEN` from Vault |
 | `xworkmate_rd_bridge_accounts_service_token_vault_path` | `kv/prod/accounts/runtime` | Vault KV v2 path holding `INTERNAL_SERVICE_TOKEN` |
 | `xworkmate_rd_bridge_accounts_service_token_vault_key` | `INTERNAL_SERVICE_TOKEN` | Vault key injected as `BRIDGE_ACCOUNTS_SERVICE_TOKEN` |
+| `xworkmate_rd_otel_collector_enabled` | `false` | Opt-in Pattern A co-located neutral OTel Collector (`vhosts/otel-collector`, loopback `127.0.0.1:4317` / `127.0.0.1:4318`) |
+| `xworkmate_rd_bridge_otel_sdk_disabled` | `"true"` | Runtime OTel switch for `xworkmate-bridge` (set `"false"` only after Collector is healthy and `/etc/otel-collector/obs-ingest-auth.env` is provisioned) |
+| `xworkmate_rd_bridge_otel_service_name` | `xworkmate-cloud` | `OTEL_SERVICE_NAME` written to `/etc/xworkmate/bridge.env` |
+| `xworkmate_rd_bridge_otel_environment` | `""` | Optional `deployment.environment` added to `OTEL_RESOURCE_ATTRIBUTES` (never hardcoded to `prod`) |
+| `xworkmate_rd_bridge_otel_service_version` | `v1.1.0` | `service.version` added to `OTEL_RESOURCE_ATTRIBUTES` |
+| `xworkmate_rd_bridge_otel_protocol` | `grpc` | `OTEL_EXPORTER_OTLP_PROTOCOL` (`grpc` or `http/protobuf`) |
+| `xworkmate_rd_bridge_otel_traces_endpoint` | `http://127.0.0.1:4317` | Loopback OTLP traces endpoint (Pattern A) |
+| `xworkmate_rd_bridge_otel_metrics_endpoint` | `http://127.0.0.1:4317` | Loopback OTLP metrics endpoint (Pattern A) |
+| `xworkmate_rd_bridge_otel_traces_sampler` | `parentbased_traceidratio` | `OTEL_TRACES_SAMPLER` |
+| `xworkmate_rd_bridge_otel_traces_sampler_arg` | `"0.1"` | `OTEL_TRACES_SAMPLER_ARG` (`"1.0"` during short E2E checks) |
 | `xworkmate_rd_remote_desktop_sha256` | `603e8c68...dee48` | Verified pure-Go linux/amd64 SHA-256 (`d415c1e`) |
 | `xworkmate_rd_manage_binaries` | `true` | Download/verify binaries (disabled in pull drift mode) |
 | `xworkmate_rd_manage_packages` | `true` | Install Xvfb/Openbox/GStreamer apt baseline |
@@ -61,3 +71,4 @@ ansible-playbook -i inventory/terraform_cmdb.py deploy_xworkmate_remote_desktop.
 - **Fluxgate config drift**: `Fluxgatefile` is validated via `fluxgate validate --config /etc/fluxgate/Fluxgatefile` before SIGHUP reload; restore prior file and re-run `systemctl reload fluxgate`.
 - **Disable pull timer**: `systemctl disable --now ansible-pull-xworkmate-remote-desktop.timer` (does not stop running services).
 - **Binary rollback**: Replace pinned version/SHA in GitOps/playbook inputs and re-run with `--tags install,configure,validate`.
+- **Telemetry rollback (Pattern A, independent)**: Set `xworkmate_rd_bridge_otel_sdk_disabled: "true"` (or `XWORKMATE_RD_BRIDGE_OTEL_SDK_DISABLED=true` in `/etc/xworkmate/pull-config.env`) and restart `xworkmate-bridge.service`. Disabling OTLP export keeps W3C `traceparent`/`tracestate`/`baggage` propagation intact and never affects ACP RPC, WebSocket `/acp`, or feature-flag/lane routing.
