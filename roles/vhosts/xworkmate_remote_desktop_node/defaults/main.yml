@@ -86,10 +86,19 @@ xworkmate_rd_web_dsh_home: "/opt/xworkmate/web/dsh-home"
 xworkmate_rd_web_profile: "xworkmate-distro"
 xworkmate_rd_web_listen_host: "127.0.0.1"
 xworkmate_rd_web_listen_port: 3000
+xworkmate_rd_web_runtime_edition: "cloud-web"
 xworkmate_rd_web_node_bin: "/usr/bin/node"
 xworkmate_rd_web_max_http_header_size: 131072
 xworkmate_rd_web_memory_max: "1800M"
 xworkmate_rd_web_health_path: "/api/mobile/v1/health"
+xworkmate_rd_web_canary_enabled: false
+xworkmate_rd_web_canary_install_dir: "{{ xworkmate_rd_web_install_dir }}"
+xworkmate_rd_web_canary_dsh_home: "/opt/xworkmate/web-canary/dsh-home"
+xworkmate_rd_web_canary_listen_host: "127.0.0.1"
+xworkmate_rd_web_canary_listen_port: 3001
+xworkmate_rd_web_canary_memory_max: "1024M"
+xworkmate_rd_web_canary_header_name: "X-XWorkmate-Cohort"
+xworkmate_rd_web_canary_header_value: "canary"
 xworkmate_rd_workspaces_root: "/mnt/xworkmate"
 xworkmate_rd_llm_gateway_url: "http://127.0.0.1:4000"
 

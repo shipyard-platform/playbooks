@@ -1,0 +1,34 @@
+[Unit]
+Description=XWorkmate Web Canary (DSH 0.4.0-rc.1 Loopback Server — on-demand)
+After=network-online.target xworkmate-juicefs.service litellm-rs.service
+Wants=network-online.target xworkmate-juicefs.service litellm-rs.service
+
+[Service]
+Type=simple
+User={{ xworkmate_rd_web_user }}
+Group={{ xworkmate_rd_web_group }}
+WorkingDirectory={{ xworkmate_rd_web_canary_install_dir }}
+Environment="NODE_ENV=production"
+Environment="HOME={{ xworkmate_rd_web_canary_dsh_home }}"
+Environment="DSH_HOME={{ xworkmate_rd_web_canary_dsh_home }}"
+Environment="DSH_HOST={{ xworkmate_rd_web_canary_listen_host }}"
+Environment="DSH_PORT={{ xworkmate_rd_web_canary_listen_port }}"
+Environment="DSH_PROFILE={{ xworkmate_rd_web_profile }}"
+Environment="XWORKMATE_RUNTIME_EDITION={{ xworkmate_rd_web_runtime_edition }}"
+Environment="XWORKMATE_WORKSPACES_ROOT={{ xworkmate_rd_workspaces_root }}"
+Environment="DSH_ACCOUNTS_SSO_ENABLED=true"
+Environment="DSH_ACCOUNTS_SSO_BASE_URL={{ xworkmate_rd_accounts_url }}"
+Environment="DSH_ACCOUNTS_SSO_LOGIN_URL=https://xworkmate.svc.plus/login"
+Environment="DSH_ACCOUNTS_SSO_PUBLIC_URL=https://{{ xworkmate_rd_domain }}"
+EnvironmentFile=-/etc/xworkmate/web-demo-llm.env
+ExecStart={{ xworkmate_rd_web_node_bin }} {{ xworkmate_rd_web_canary_install_dir }}/dist/host.mjs --home {{ xworkmate_rd_web_canary_dsh_home }} --host {{ xworkmate_rd_web_canary_listen_host }} --port {{ xworkmate_rd_web_canary_listen_port }} --profile {{ xworkmate_rd_web_profile }} --edition {{ xworkmate_rd_web_runtime_edition }} --public-url https://{{ xworkmate_rd_domain }} --trusted-host {{ xworkmate_rd_domain }}
+Restart=on-failure
+RestartSec=5
+MemoryMax={{ xworkmate_rd_web_canary_memory_max }}
+NoNewPrivileges=true
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=xworkmate-web-canary
+
+[Install]
+WantedBy=multi-user.target
