@@ -18,5 +18,9 @@
   ansible.builtin.systemd:
     name: fluxgate
     state: restarted
+  register: fluxgate_restart_result
+  retries: 3
+  delay: 5
+  until: fluxgate_restart_result is succeeded
   become: true
   listen: reload ingress

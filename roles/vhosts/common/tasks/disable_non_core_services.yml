@@ -15,3 +15,21 @@
     - not (item == 'fail2ban.service' and (common_fail2ban_enabled | default(false) | bool))
   failed_when: false
   become: true
+
+- name: Wait for in-flight apt-daily services to finish
+  ansible.builtin.shell: |
+    active=0
+    for unit in apt-daily.service apt-daily-upgrade.service; do
+      state="$(systemctl is-active "$unit" 2>/dev/null || true)"
+      if [ "$state" = "active" ] || [ "$state" = "activating" ] || [ "$state" = "deactivating" ]; then
+        active=1
+      fi
+    done
+    exit "$active"
+  register: common_apt_daily_wait
+  retries: 60
+  delay: 5
+  until: common_apt_daily_wait.rc == 0
+  changed_when: false
+  become: true
+  when: ansible_os_family == 'Debian'

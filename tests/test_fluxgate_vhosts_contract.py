@@ -164,6 +164,16 @@ class FluxgateVhostsContractTest(unittest.TestCase):
         self.assertIn("common_fail2ban_enabled: false", common_defaults)
         self.assertTrue((ROOT / "roles/vhosts/common/tasks/disable_non_core_services.yml").exists())
 
+        disable_tasks = (ROOT / "roles/vhosts/common/tasks/disable_non_core_services.yml").read_text()
+        self.assertIn("apt-daily.service", disable_tasks)
+        self.assertIn("apt-daily-upgrade.service", disable_tasks)
+        self.assertIn("until: common_apt_daily_wait.rc == 0", disable_tasks)
+
+        fluxgate_handlers = (ROOT / "roles/vhosts/fluxgate/handlers/main.yml").read_text()
+        self.assertIn("register: fluxgate_restart_result", fluxgate_handlers)
+        self.assertIn("retries: 3", fluxgate_handlers)
+        self.assertIn("until: fluxgate_restart_result is succeeded", fluxgate_handlers)
+
         haproxy_defaults = (ROOT / "roles/vhosts/haproxy/defaults/main.yml").read_text()
         self.assertIn("xconnect_node_maintenance", haproxy_defaults)
         baseline = (ROOT / "roles/vhosts/xconnect_proxy/tasks/network_baseline.yml").read_text()
