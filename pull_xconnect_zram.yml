@@ -1,0 +1,38 @@
+---
+- name: Converge declared XConnect zram swap
+  hosts: localhost
+  connection: local
+  become: true
+  gather_facts: false
+  vars:
+    gitops_dir: "{{ lookup('ansible.builtin.env', 'GITOPS_CHECKOUT_DIR') | default('/var/lib/ansible-pull/gitops', true) }}"
+    deploy_env: "{{ lookup('ansible.builtin.env', 'DEPLOY_ENV') | default('prod', true) }}"
+  tasks:
+    - name: Find the node maintenance declaration
+      ansible.builtin.set_fact:
+        zram_policy_files: "{{ query('ansible.builtin.fileglob', gitops_dir ~ '/topology/' ~ deploy_env ~ '/selfhost/xconnect-regional-pool*.yaml') }}"
+
+    - name: Require a single maintenance declaration
+      ansible.builtin.assert:
+        that:
+          - zram_policy_files | length == 1
+
+    - name: Load the maintenance declaration
+      ansible.builtin.include_vars:
+        file: "{{ zram_policy_files | first }}"
+        name: zram_policy
+
+    - name: Resolve the operating system hostname
+      ansible.builtin.command: hostname
+      register: zram_hostname
+      changed_when: false
+      check_mode: false
+
+    - name: Bind this node's zram configuration
+      ansible.builtin.set_fact:
+        xconnect_zram: "{{ (zram_policy.spec.node_maintenance_overrides | default({})).get(zram_hostname.stdout, {}).get('zram', {}) }}"
+
+    - name: Configure declared zram swap
+      ansible.builtin.import_role:
+        name: vhosts/xconnect_zram
+      when: xconnect_zram | length > 0
