@@ -30,7 +30,7 @@
   when: zram_config.changed
 
 - name: Verify the configured zram swap is already active
-  ansible.builtin.command: swapon --noheadings --raw --output NAME
+  ansible.builtin.command: swapon --show=NAME --noheadings
   register: zram_active_swaps
   changed_when: false
   check_mode: false
