@@ -1,0 +1,93 @@
+---
+# macOS local workstation reconciliation (Homebrew + mise, zero unconfirmed sudo).
+# Supports `--check --diff` and defaults to `xworkmate_dev_env_dry_run: true`.
+
+- name: Summarize macOS reconciliation plan (dry-run or apply)
+  ansible.builtin.debug:
+    msg:
+      platform: darwin
+      mode: "{{ xworkmate_dev_env_mode }}"
+      dry_run: "{{ xworkmate_dev_env_dry_run | bool }}"
+      sudo_required: false
+      homebrew_packages: "{{ xworkmate_dev_env_resolved.summary.homebrew_packages }}"
+      homebrew_casks: "{{ xworkmate_dev_env_resolved.summary.homebrew_casks }}"
+      mise_tools: "{{ xworkmate_dev_env_resolved.summary.mise_tools | map(attribute='mise_tool') | list }}"
+      skills: "{{ xworkmate_dev_env_resolved.skills }}"
+      plugins: "{{ xworkmate_dev_env_resolved.plugins }}"
+  tags: [install, configure, validate]
+
+- name: Ensure requested Homebrew formulae are installed
+  community.general.homebrew:
+    name: "{{ xworkmate_dev_env_resolved.summary.homebrew_packages }}"
+    state: present
+    update_homebrew: "{{ xworkmate_dev_env_darwin_update_homebrew | bool }}"
+  become: false
+  when:
+    - not (xworkmate_dev_env_dry_run | bool)
+    - (xworkmate_dev_env_resolved.summary.homebrew_packages | length) > 0
+  tags: [install]
+
+- name: Ensure requested Homebrew casks are installed
+  community.general.homebrew_cask:
+    name: "{{ xworkmate_dev_env_resolved.summary.homebrew_casks }}"
+    state: present
+  become: false
+  when:
+    - not (xworkmate_dev_env_dry_run | bool)
+    - (xworkmate_dev_env_resolved.summary.homebrew_casks | length) > 0
+  tags: [install]
+
+- name: Ensure requested mise-managed tools are installed on macOS
+  ansible.builtin.command:
+    argv:
+      - "{{ xworkmate_dev_env_darwin_mise_bin }}"
+      - install
+      - "{{ item.mise_tool }}@{{ item.version }}"
+  loop: "{{ xworkmate_dev_env_resolved.summary.mise_tools }}"
+  loop_control:
+    label: "{{ item.id }} ({{ item.mise_tool }}@{{ item.version }})"
+  register: xworkmate_dev_env_darwin_mise_install
+  changed_when: "'already installed' not in (xworkmate_dev_env_darwin_mise_install.stdout ~ xworkmate_dev_env_darwin_mise_install.stderr)"
+  failed_when: xworkmate_dev_env_darwin_mise_install.rc != 0
+  become: false
+  when:
+    - not (xworkmate_dev_env_dry_run | bool)
+    - not ansible_check_mode
+    - xworkmate_dev_env_darwin_prefer_mise | bool
+    - (xworkmate_dev_env_resolved.summary.mise_tools | length) > 0
+  tags: [install]
+
+- name: Verify desired tool binaries are reachable on macOS PATH
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/which
+      - "{{ item.binary }}"
+  loop: "{{ xworkmate_dev_env_resolved.tools }}"
+  loop_control:
+    label: "{{ item.id }} -> {{ item.binary }}"
+  register: xworkmate_dev_env_darwin_probe
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  become: false
+  when: (xworkmate_dev_env_resolved.tools | length) > 0
+  tags: [validate]
+
+- name: Report macOS tool validation summary
+  ansible.builtin.debug:
+    msg:
+      present: >-
+        {{
+          xworkmate_dev_env_darwin_probe.results | default([])
+          | selectattr('rc', 'equalto', 0)
+          | map(attribute='item.id')
+          | list
+        }}
+      missing: >-
+        {{
+          xworkmate_dev_env_darwin_probe.results | default([])
+          | rejectattr('rc', 'equalto', 0)
+          | map(attribute='item.id')
+          | list
+        }}
+  tags: [validate]

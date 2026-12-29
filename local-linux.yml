@@ -1,0 +1,21 @@
+---
+# User-scoped Linux / Cloud-Web entrypoint (ADR-03 enforced: ZERO sudo / become: false).
+#
+# Dry-run preview (Cloud-Web tenant scope):
+#   ansible-playbook -i localhost, local-linux.yml --check --diff \
+#     -e xworkmate_dev_env_mise_root=/mnt/xworkmate/tenants/<tenantId>/<accountId>/env/mise
+# Apply (unprivileged user only, strictly confined to mise_root):
+#   ansible-playbook -i localhost, local-linux.yml \
+#     -e xworkmate_dev_env_dry_run=false \
+#     -e xworkmate_dev_env_mise_root=/mnt/xworkmate/tenants/<tenantId>/<accountId>/env/mise \
+#     -e @desired-env.json
+- name: Reconcile user-scoped Linux XWorkmate developer environment (ADR-03 zero-sudo)
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: true
+  vars:
+    xworkmate_dev_env_mode: user_scoped
+    xworkmate_dev_env_target_os: linux
+  roles:
+    - role: vhosts/xworkmate_dev_env

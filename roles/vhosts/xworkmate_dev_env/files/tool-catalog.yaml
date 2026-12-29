@@ -1,0 +1,608 @@
+---
+# Platform-agnostic public developer tool catalog for XWorkmate Dev Environment Reconciliation.
+#
+# Invariants:
+#   - Zero secrets, tokens, private URLs, or hardcoded production hosts/IPs.
+#   - Zero dynamic unverified daily-build URLs.
+#   - Linux targets (ADR-03) are strictly user-scoped (mise / SHA-256 pinned binaries)
+#     with ZERO system package managers (no apt/dnf/yum) and requires_sudo: false.
+#   - Binary download entries that do not yet carry a verified release digest use
+#     explicit `UNPINNED_SHA256_REQUIRED_BEFORE_APPLY` markers and fail closed in
+#     `reconcile_linux.py` unless a real 64-hex SHA-256 digest is supplied.
+schema_version: 1
+catalog_id: xworkmate-public-dev-tools
+updated_at: "2026-12-29"
+
+policies:
+  allow_daily_build_urls: false
+  linux_require_user_scoped: true
+  linux_allow_sudo: false
+  linux_forbidden_managers:
+    - apt
+    - apt-get
+    - dnf
+    - yum
+    - zypper
+    - apk
+    - pacman
+  binary_require_sha256: true
+  sha256_placeholder_prefix: "UNPINNED_SHA256_REQUIRED_BEFORE_APPLY"
+
+tools:
+  git:
+    display_name: Git
+    category: vcs
+    binary: git
+    default_version_policy: latest-stable
+    version: "2.49.0"
+    version_args: ["--version"]
+    platforms:
+      darwin:
+        manager: homebrew
+        package: git
+        requires_sudo: false
+      linux:
+        manager: binary
+        user_scoped: true
+        requires_sudo: false
+        archive_format: tar.gz
+        binary_subpath: bin/git
+        url_template: "https://github.com/git/git/archive/refs/tags/v{version}.tar.gz"
+        note: "Source archive fallback requires build toolchain or prebuilt internal mirror binary; supply verified mirror URL + sha256 before apply, or reuse host git."
+        sha256:
+          amd64: "UNPINNED_SHA256_REQUIRED_BEFORE_APPLY_GIT_LINUX_AMD64"
+          arm64: "UNPINNED_SHA256_REQUIRED_BEFORE_APPLY_GIT_LINUX_ARM64"
+      windows:
+        manager: winget
+        package: Git.Git
+        scoop_package: git
+        requires_sudo: false
+
+  node:
+    display_name: Node.js
+    category: runtime
+    binary: node
+    default_version_policy: minor
+    version: "22.14.0"
+    version_args: ["--version"]
+    platforms:
+      darwin:
+        manager: mise
+        mise_tool: node
+        homebrew_package: node@22
+        requires_sudo: false
+      linux:
+        manager: mise
+        mise_tool: node
+        user_scoped: true
+        requires_sudo: false
+      windows:
+        manager: mise
+        mise_tool: node
+        winget_package: OpenJS.NodeJS.LTS
+        scoop_package: nodejs-lts
+        requires_sudo: false
+
+  pnpm:
+    display_name: pnpm
+    category: package-manager
+    binary: pnpm
+    default_version_policy: minor
+    version: "10.6.5"
+    version_args: ["--version"]
+    platforms:
+      darwin:
+        manager: mise
+        mise_tool: pnpm
+        homebrew_package: pnpm
+        requires_sudo: false
+      linux:
+        manager: mise
+        mise_tool: pnpm
+        user_scoped: true
+        requires_sudo: false
+      windows:
+        manager: mise
+        mise_tool: pnpm
+        winget_package: pnpm.pnpm
+        scoop_package: pnpm
+        requires_sudo: false
+
+  python3:
+    display_name: Python 3
+    category: runtime
+    binary: python3
+    default_version_policy: minor
+    version: "3.12.9"
+    version_args: ["--version"]
+    platforms:
+      darwin:
+        manager: mise
+        mise_tool: python
+        homebrew_package: python@3.12
+        requires_sudo: false
+      linux:
+        manager: mise
+        mise_tool: python
+        user_scoped: true
+        requires_sudo: false
+      windows:
+        manager: winget
+        package: Python.Python.3.12
+        mise_tool: python
+        scoop_package: python
+        requires_sudo: false
+
+  uv:
+    display_name: uv
+    category: package-manager
+    binary: uv
+    default_version_policy: minor
+    version: "0.6.9"
+    version_args: ["--version"]
+    platforms:
+      darwin:
+        manager: mise
+        mise_tool: uv
+        homebrew_package: uv
+        requires_sudo: false
+      linux:
+        manager: mise
+        mise_tool: uv
+        user_scoped: true
+        requires_sudo: false
+      windows:
+        manager: winget
+        package: astral-sh.uv
+        mise_tool: uv
+        scoop_package: uv
+        requires_sudo: false
+
+  go:
+    display_name: Go
+    category: runtime
+    binary: go
+    default_version_policy: minor
+    version: "1.24.1"
+    version_args: ["version"]
+    platforms:
+      darwin:
+        manager: mise
+        mise_tool: go
+        homebrew_package: go
+        requires_sudo: false
+      linux:
+        manager: mise
+        mise_tool: go
+        user_scoped: true
+        requires_sudo: false
+      windows:
+        manager: mise
+        mise_tool: go
+        winget_package: GoLang.Go
+        scoop_package: go
+        requires_sudo: false
+
+  rustc:
+    display_name: Rust Compiler (rustc)
+    category: runtime
+    binary: rustc
+    default_version_policy: minor
+    version: "1.85.1"
+    version_args: ["--version"]
+    platforms:
+      darwin:
+        manager: mise
+        mise_tool: rust
+        homebrew_package: rust
+        requires_sudo: false
+      linux:
+        manager: mise
+        mise_tool: rust
+        user_scoped: true
+        requires_sudo: false
+      windows:
+        manager: mise
+        mise_tool: rust
+        winget_package: Rustlang.Rustup
+        scoop_package: rustup
+        requires_sudo: false
+
+  cargo:
+    display_name: Cargo
+    category: package-manager
+    binary: cargo
+    default_version_policy: minor
+    version: "1.85.1"
+    version_args: ["--version"]
+    platforms:
+      darwin:
+        manager: mise
+        mise_tool: rust
+        homebrew_package: rust
+        requires_sudo: false
+      linux:
+        manager: mise
+        mise_tool: rust
+        user_scoped: true
+        requires_sudo: false
+      windows:
+        manager: mise
+        mise_tool: rust
+        winget_package: Rustlang.Rustup
+        scoop_package: rustup
+        requires_sudo: false
+
+  flutter:
+    display_name: Flutter SDK
+    category: mobile
+    binary: flutter
+    default_version_policy: exact
+    version: "3.29.2"
+    version_args: ["--version"]
+    platforms:
+      darwin:
+        manager: mise
+        mise_tool: flutter
+        homebrew_package: flutter
+        requires_sudo: false
+      linux:
+        manager: mise
+        mise_tool: flutter
+        user_scoped: true
+        requires_sudo: false
+      windows:
+        manager: scoop
+        package: flutter
+        winget_package: Google.Flutter
+        mise_tool: flutter
+        requires_sudo: false
+
+  dart:
+    display_name: Dart SDK
+    category: mobile
+    binary: dart
+    default_version_policy: exact
+    version: "3.7.2"
+    version_args: ["--version"]
+    platforms:
+      darwin:
+        manager: mise
+        mise_tool: dart
+        homebrew_package: dart-sdk
+        requires_sudo: false
+      linux:
+        manager: mise
+        mise_tool: dart
+        user_scoped: true
+        requires_sudo: false
+      windows:
+        manager: scoop
+        package: dart
+        mise_tool: dart
+        requires_sudo: false
+
+  docker:
+    display_name: Docker CLI
+    category: container
+    binary: docker
+    default_version_policy: minor
+    version: "28.0.4"
+    version_args: ["--version"]
+    platforms:
+      darwin:
+        manager: homebrew
+        package: docker
+        requires_sudo: false
+      linux:
+        manager: binary
+        user_scoped: true
+        requires_sudo: false
+        archive_format: tgz
+        binary_subpath: docker/docker
+        url_template: "https://download.docker.com/linux/static/stable/{docker_arch}/docker-{version}.tgz"
+        note: "Installs the static Docker CLI client only into user-scoped bin/. Daemon installation is outside ADR-03 zero-sudo scope."
+        sha256:
+          amd64: "UNPINNED_SHA256_REQUIRED_BEFORE_APPLY_DOCKER_CLI_LINUX_AMD64"
+          arm64: "UNPINNED_SHA256_REQUIRED_BEFORE_APPLY_DOCKER_CLI_LINUX_ARM64"
+      windows:
+        manager: winget
+        package: Docker.DockerCLI
+        scoop_package: docker
+        requires_sudo: false
+
+  kubectl:
+    display_name: kubectl
+    category: container
+    binary: kubectl
+    default_version_policy: minor
+    version: "1.32.3"
+    version_args: ["version", "--client"]
+    platforms:
+      darwin:
+        manager: mise
+        mise_tool: kubectl
+        homebrew_package: kubernetes-cli
+        requires_sudo: false
+      linux:
+        manager: mise
+        mise_tool: kubectl
+        user_scoped: true
+        requires_sudo: false
+      windows:
+        manager: mise
+        mise_tool: kubectl
+        winget_package: Kubernetes.kubectl
+        scoop_package: kubectl
+        requires_sudo: false
+
+  helm:
+    display_name: Helm
+    category: container
+    binary: helm
+    default_version_policy: minor
+    version: "3.17.2"
+    version_args: ["version"]
+    platforms:
+      darwin:
+        manager: mise
+        mise_tool: helm
+        homebrew_package: helm
+        requires_sudo: false
+      linux:
+        manager: mise
+        mise_tool: helm
+        user_scoped: true
+        requires_sudo: false
+      windows:
+        manager: mise
+        mise_tool: helm
+        winget_package: Helm.Helm
+        scoop_package: helm
+        requires_sudo: false
+
+  terraform:
+    display_name: Terraform
+    category: iac
+    binary: terraform
+    default_version_policy: exact
+    version: "1.11.2"
+    version_args: ["version"]
+    platforms:
+      darwin:
+        manager: mise
+        mise_tool: terraform
+        homebrew_package: hashicorp/tap/terraform
+        requires_sudo: false
+      linux:
+        manager: mise
+        mise_tool: terraform
+        user_scoped: true
+        requires_sudo: false
+      windows:
+        manager: mise
+        mise_tool: terraform
+        winget_package: Hashicorp.Terraform
+        scoop_package: terraform
+        requires_sudo: false
+
+  packer:
+    display_name: Packer
+    category: iac
+    binary: packer
+    default_version_policy: exact
+    version: "1.12.0"
+    version_args: ["version"]
+    platforms:
+      darwin:
+        manager: mise
+        mise_tool: packer
+        homebrew_package: hashicorp/tap/packer
+        requires_sudo: false
+      linux:
+        manager: mise
+        mise_tool: packer
+        user_scoped: true
+        requires_sudo: false
+      windows:
+        manager: mise
+        mise_tool: packer
+        winget_package: Hashicorp.Packer
+        scoop_package: packer
+        requires_sudo: false
+
+  ansible:
+    display_name: Ansible Core
+    category: iac
+    binary: ansible-playbook
+    default_version_policy: minor
+    version: "2.19.3"
+    version_args: ["--version"]
+    platforms:
+      darwin:
+        manager: homebrew
+        package: ansible
+        requires_sudo: false
+      linux:
+        manager: mise
+        mise_tool: "pipx:ansible-core"
+        user_scoped: true
+        requires_sudo: false
+      windows:
+        manager: mise
+        mise_tool: "pipx:ansible-core"
+        note: "Optional WSL2 ansible-pull recommended on Windows for full playbook execution."
+        requires_sudo: false
+
+  gh:
+    display_name: GitHub CLI
+    category: vcs
+    binary: gh
+    default_version_policy: minor
+    version: "2.69.0"
+    version_args: ["--version"]
+    platforms:
+      darwin:
+        manager: mise
+        mise_tool: github-cli
+        homebrew_package: gh
+        requires_sudo: false
+      linux:
+        manager: mise
+        mise_tool: github-cli
+        user_scoped: true
+        requires_sudo: false
+      windows:
+        manager: winget
+        package: GitHub.cli
+        mise_tool: github-cli
+        scoop_package: gh
+        requires_sudo: false
+
+  gcloud:
+    display_name: Google Cloud CLI
+    category: cloud
+    binary: gcloud
+    default_version_policy: minor
+    version: "516.0.0"
+    version_args: ["version"]
+    platforms:
+      darwin:
+        manager: homebrew_cask
+        package: google-cloud-sdk
+        requires_sudo: false
+      linux:
+        manager: mise
+        mise_tool: gcloud
+        user_scoped: true
+        requires_sudo: false
+      windows:
+        manager: winget
+        package: Google.CloudSDK
+        scoop_package: gcloud
+        requires_sudo: false
+
+  aws:
+    display_name: AWS CLI v2
+    category: cloud
+    binary: aws
+    default_version_policy: minor
+    version: "2.25.0"
+    version_args: ["--version"]
+    platforms:
+      darwin:
+        manager: mise
+        mise_tool: aws-cli
+        homebrew_package: awscli
+        requires_sudo: false
+      linux:
+        manager: mise
+        mise_tool: aws-cli
+        user_scoped: true
+        requires_sudo: false
+      windows:
+        manager: winget
+        package: Amazon.AWSCLI
+        mise_tool: aws-cli
+        scoop_package: aws
+        requires_sudo: false
+
+  vault:
+    display_name: HashiCorp Vault CLI
+    category: cloud
+    binary: vault
+    default_version_policy: exact
+    version: "1.19.0"
+    version_args: ["version"]
+    platforms:
+      darwin:
+        manager: mise
+        mise_tool: vault
+        homebrew_package: hashicorp/tap/vault
+        requires_sudo: false
+      linux:
+        manager: mise
+        mise_tool: vault
+        user_scoped: true
+        requires_sudo: false
+      windows:
+        manager: mise
+        mise_tool: vault
+        winget_package: Hashicorp.Vault
+        scoop_package: vault
+        requires_sudo: false
+
+  jq:
+    display_name: jq
+    category: cli
+    binary: jq
+    default_version_policy: minor
+    version: "1.7.1"
+    version_args: ["--version"]
+    platforms:
+      darwin:
+        manager: mise
+        mise_tool: jq
+        homebrew_package: jq
+        requires_sudo: false
+      linux:
+        manager: mise
+        mise_tool: jq
+        user_scoped: true
+        requires_sudo: false
+      windows:
+        manager: winget
+        package: jqlang.jq
+        mise_tool: jq
+        scoop_package: jq
+        requires_sudo: false
+
+  ripgrep:
+    display_name: ripgrep
+    category: cli
+    binary: rg
+    default_version_policy: minor
+    version: "14.1.1"
+    version_args: ["--version"]
+    platforms:
+      darwin:
+        manager: mise
+        mise_tool: ripgrep
+        homebrew_package: ripgrep
+        requires_sudo: false
+      linux:
+        manager: mise
+        mise_tool: ripgrep
+        user_scoped: true
+        requires_sudo: false
+      windows:
+        manager: winget
+        package: BurntSushi.ripgrep.MSVC
+        mise_tool: ripgrep
+        scoop_package: ripgrep
+        requires_sudo: false
+
+  fd:
+    display_name: fd
+    category: cli
+    binary: fd
+    default_version_policy: minor
+    version: "10.2.0"
+    version_args: ["--version"]
+    platforms:
+      darwin:
+        manager: mise
+        mise_tool: fd
+        homebrew_package: fd
+        requires_sudo: false
+      linux:
+        manager: mise
+        mise_tool: fd
+        user_scoped: true
+        requires_sudo: false
+      windows:
+        manager: winget
+        package: sharkdp.fd
+        mise_tool: fd
+        scoop_package: fd
+        requires_sudo: false

@@ -1,0 +1,64 @@
+---
+# Execution mode:
+#   - user_scoped: Linux / Cloud-Web default (ADR-03: strictly zero sudo, isolated under mise_root)
+#   - local_workstation: macOS local workstation default (Homebrew / mise, zero unconfirmed sudo)
+xworkmate_dev_env_mode: "user_scoped"
+
+# Safe default: emit a read-only reconciliation plan without mutating the host.
+# Pass `-e xworkmate_dev_env_dry_run=false` (without `--check`) to apply changes.
+xworkmate_dev_env_dry_run: true
+
+# Explicit target platform override ("darwin", "linux", or "windows").
+# Empty string auto-detects from ansible_facts['os_family'] / ansible_facts['system'].
+xworkmate_dev_env_target_os: ""
+
+# Linux/Cloud-Web tenant scoping (ADR-03).
+# For Cloud-Web, callers MUST supply xworkmate_dev_env_mise_root matching:
+#   /mnt/xworkmate/tenants/<tenantId>/<accountId>/env/mise
+# Never hardcode a real tenantId or accountId here.
+xworkmate_dev_env_edition: "cloud-web"
+xworkmate_dev_env_cloud_web_strict_path: true
+xworkmate_dev_env_tenant_id: ""
+xworkmate_dev_env_account_id: ""
+xworkmate_dev_env_mise_root: ""
+
+# Allow non-root check/dry-run validation when root is running syntax/local CI tests.
+# Mutating applies on Linux remain strictly become: false and reject privileged system paths.
+xworkmate_dev_env_allow_root_dry_run: false
+
+# Public tool catalog path (role-bundled single source of truth).
+xworkmate_dev_env_catalog_path: "{{ role_path }}/files/tool-catalog.yaml"
+
+# Optional checksum overrides keyed by logical tool ID -> arch ("amd64" | "arm64") -> 64-hex sha256.
+# Used for Linux `manager: binary` entries or internal mirror overrides.
+xworkmate_dev_env_sha256_overrides: {}
+
+# Optional immutable mise binary bootstrap configuration (used only if mise is absent on Linux apply).
+xworkmate_dev_env_mise_bin: ""
+xworkmate_dev_env_mise_version: "v2025.3.10"
+xworkmate_dev_env_mise_download_url_template: "https://github.com/jdx/mise/releases/download/{version}/mise-{version}-linux-{mise_arch}.tar.gz"
+xworkmate_dev_env_mise_sha256:
+  amd64: "UNPINNED_SHA256_REQUIRED_BEFORE_APPLY_MISE_LINUX_AMD64"
+  arm64: "UNPINNED_SHA256_REQUIRED_BEFORE_APPLY_MISE_LINUX_ARM64"
+
+# Desired environment specification (aligned with xworkmate.env.desired.get RPC payload).
+# Zero secret values, tokens, .env assignments, credentialed Git remotes, or unnormalized paths.
+xworkmate_dev_env_desired:
+  tools: []
+  skills: []
+  plugins: []
+
+# Derived user-scoped Linux paths (validated in tasks/linux.yml; never modifies /etc or /usr/local).
+xworkmate_dev_env_env_sh_path: "{{ xworkmate_dev_env_mise_root }}/env.sh"
+xworkmate_dev_env_skills_dir: "{{ xworkmate_dev_env_mise_root }}/skills"
+xworkmate_dev_env_plugins_dir: "{{ xworkmate_dev_env_mise_root }}/plugins"
+
+# macOS Homebrew / mise controls
+xworkmate_dev_env_darwin_prefer_mise: true
+xworkmate_dev_env_darwin_update_homebrew: false
+xworkmate_dev_env_darwin_mise_bin: "mise"
+
+# Windows manifest export target (required when running windows_manifest.yml).
+# Never falls back to hardcoded user home paths.
+xworkmate_dev_env_windows_manifest_dir: ""
+xworkmate_dev_env_windows_preferred_manager: "auto"
