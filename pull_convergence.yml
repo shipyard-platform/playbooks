@@ -14,6 +14,7 @@
 #   ansible-pull -U https://github.com/shipyard-platform/playbooks.git -C main \
 #     -d /var/lib/ansible-pull/playbooks -i localhost, pull_convergence.yml
 - import_playbook: pull_gitops_declaration.yml
+- import_playbook: pull_xconnect_zram.yml
 - import_playbook: pull_flux_controller_limits.yml
 - import_playbook: pull_xconnect_edge_service_recovery.yml
   vars:

@@ -1,0 +1,37 @@
+---
+- name: Validate the zram swap declaration
+  ansible.builtin.assert:
+    that:
+      - xconnect_zram.keys() | list | difference(['size_mib', 'algorithm', 'priority']) | length == 0
+      - xconnect_zram.size_mib is integer
+      - xconnect_zram.size_mib >= 64
+      - xconnect_zram.size_mib <= 1024
+      - xconnect_zram.algorithm in ['lz4', 'lzo', 'zstd']
+      - xconnect_zram.priority is integer
+      - xconnect_zram.priority >= 0
+
+- name: Install the systemd zram generator
+  ansible.builtin.package:
+    name: systemd-zram-generator
+    state: present
+
+- name: Declare zram swap for subsequent boots
+  ansible.builtin.template:
+    src: zram-generator.conf.j2
+    dest: /etc/systemd/zram-generator.conf
+    owner: root
+    group: root
+    mode: '0644'
+  register: zram_config
+
+- name: Reload systemd when the declaration changes
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: zram_config.changed
+
+- name: Verify the configured zram swap is already active
+  ansible.builtin.command: swapon --show=NAME --noheadings
+  register: zram_active_swaps
+  changed_when: false
+  check_mode: false
+  failed_when: "'/dev/zram0' not in zram_active_swaps.stdout_lines"
