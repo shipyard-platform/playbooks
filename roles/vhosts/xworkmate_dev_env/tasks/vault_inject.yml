@@ -1,0 +1,114 @@
+---
+# Phase 3: Zero-disk runtime Vault KV v2 secret injection & policy rendering.
+#
+# Security invariants:
+#   - Every task handling VAULT_TOKEN or resolved secret values sets `no_log: true`.
+#   - ZERO .env or temporary secret files written to disk.
+#   - Enforces single explicit `xworkmate_vault_env` in {sit, uat, prod} with zero
+#     cross-env / cross-tenant / cross-account / kv/shared access.
+#   - Strictly `become: false` (ADR-03 compatible).
+
+- name: Assert Phase 3 Vault scoping variables are explicitly configured
+  ansible.builtin.assert:
+    that:
+      - xworkmate_vault_env in ['sit', 'uat', 'prod']
+      - xworkmate_dev_env_tenant_id | string | trim | length > 0
+      - xworkmate_dev_env_account_id | string | trim | length > 0
+      - xworkmate_vault_token_ttl is match('^(?:[1-9]|[1-9][0-9]|[1-8][0-9]{2}|900)s$|^(?:[1-9]|1[0-5])m$')
+      - xworkmate_vault_token_max_ttl is match('^(?:[1-9]|[1-9][0-9]|[1-8][0-9]{2}|900)s$|^(?:[1-9]|1[0-5])m$')
+      - xworkmate_vault_refs is sequence
+      - xworkmate_vault_refs is not string
+    fail_msg: >-
+      Phase 3 Vault KV v2 requires explicit xworkmate_vault_env (sit|uat|prod),
+      xworkmate_dev_env_tenant_id, xworkmate_dev_env_account_id, and TTL <= 15m (900s).
+  become: false
+  tags: [always, vault]
+
+- name: Optionally render least-privilege Vault user KV policy and JWT role templates
+  when:
+    - xworkmate_vault_render_policies | bool
+    - xworkmate_vault_policy_output_dir | string | trim | length > 0
+  become: false
+  tags: [configure, vault]
+  block:
+    - name: Ensure Vault policy output directory exists
+      ansible.builtin.file:
+        path: "{{ xworkmate_vault_policy_output_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Render Vault per-account KV v2 HCL policy template
+      ansible.builtin.template:
+        src: vault-user-kv-policy.hcl.j2
+        dest: "{{ xworkmate_vault_policy_output_dir }}/xworkmate-user-kv-{{ xworkmate_vault_env }}.hcl"
+        mode: "0644"
+
+    - name: Render Vault JWT/OIDC auth role template (15m max TTL)
+      ansible.builtin.template:
+        src: vault-user-jwt-role.json.j2
+        dest: "{{ xworkmate_vault_policy_output_dir }}/xworkmate-user-jwt-role-{{ xworkmate_vault_env }}.json"
+        mode: "0644"
+
+- name: Resolve scoped Vault KV v2 secret references strictly in memory (zero disk)
+  when:
+    - (xworkmate_vault_refs | length) > 0
+    - not (xworkmate_dev_env_dry_run | bool)
+    - not ansible_check_mode
+  become: false
+  tags: [configure, vault]
+  block:
+    - name: Assert VAULT_ADDR and VAULT_TOKEN are provided for in-memory resolution
+      ansible.builtin.assert:
+        that:
+          - (xworkmate_vault_addr | default(lookup('ansible.builtin.env', 'VAULT_ADDR'), true) | string | trim | length) > 0
+          - (lookup('ansible.builtin.env', 'VAULT_TOKEN') | string | trim | length) > 0
+        fail_msg: >-
+          VAULT_ADDR and a short-lived VAULT_TOKEN env var are required to resolve
+          vault:// references in memory.
+      no_log: true
+
+    - name: Invoke resolve_vault_refs.py in memory without persisting secrets
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python | default('/usr/bin/python3') }}"
+          - "{{ role_path }}/files/resolve_vault_refs.py"
+          - --env
+          - "{{ xworkmate_vault_env }}"
+          - --tenant-id
+          - "{{ xworkmate_dev_env_tenant_id }}"
+          - --account-id
+          - "{{ xworkmate_dev_env_account_id }}"
+          - --vault-addr
+          - "{{ xworkmate_vault_addr | default(lookup('ansible.builtin.env', 'VAULT_ADDR'), true) }}"
+          - --transport
+          - "{{ xworkmate_vault_transport }}"
+          - --refs-json
+          - "{{ xworkmate_vault_refs | to_json }}"
+      environment:
+        VAULT_TOKEN: "{{ lookup('ansible.builtin.env', 'VAULT_TOKEN') }}"
+      register: xworkmate_vault_resolve_cmd
+      changed_when: false
+      failed_when: xworkmate_vault_resolve_cmd.rc != 0
+      no_log: true
+
+    - name: Store resolved Vault secret map in memory only (no_log, zero disk)
+      ansible.builtin.set_fact:
+        xworkmate_vault_resolved_env: "{{ (xworkmate_vault_resolve_cmd.stdout | from_json).values }}"
+        xworkmate_vault_resolved_keys: "{{ (xworkmate_vault_resolve_cmd.stdout | from_json).resolved_keys }}"
+        cacheable: false
+      no_log: true
+
+    - name: Clear raw command stdout holding secret values
+      ansible.builtin.set_fact:
+        xworkmate_vault_resolve_cmd: {}
+        cacheable: false
+      no_log: true
+
+    - name: Report redacted Vault resolution metadata (key names only)
+      ansible.builtin.debug:
+        msg:
+          vault_env: "{{ xworkmate_vault_env }}"
+          resolved_keys: "{{ xworkmate_vault_resolved_keys }}"
+          resolved_count: "{{ xworkmate_vault_resolved_keys | length }}"
+          persisted_to_disk: false
+      tags: [validate, vault]

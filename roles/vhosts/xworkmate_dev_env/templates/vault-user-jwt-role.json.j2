@@ -1,0 +1,19 @@
+{
+  "role_type": "jwt",
+  "bound_audiences": {{ xworkmate_vault_jwt_bound_audiences | to_json }},
+  "bound_claims_type": "glob",
+  "bound_claims": {
+    "env": {{ xworkmate_vault_env | to_json }}
+  },
+  "user_claim": {{ xworkmate_vault_jwt_user_claim | to_json }},
+  "claim_mappings": {
+    "tenant_id": "tenant_id",
+    "account_id": "account_id"
+  },
+  "token_policies": {{ xworkmate_vault_jwt_token_policies | to_json }},
+  "token_no_default_policy": true,
+  "token_type": "service",
+  "token_ttl": {{ xworkmate_vault_token_ttl | to_json }},
+  "token_max_ttl": {{ xworkmate_vault_token_max_ttl | to_json }},
+  "token_explicit_max_ttl": {{ xworkmate_vault_token_max_ttl | to_json }}
+}
