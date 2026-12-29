@@ -119,6 +119,14 @@
         - pull_resolved_hostname_cmd.stdout_lines | default([]) | length > 0
         - (pull_resolved_hostname_cmd.stdout_lines[0] | trim) not in ['', 'localhost', 'localhost.localdomain']
 
+    - name: Apply node-specific maintenance settings
+      ansible.builtin.set_fact:
+        xconnect_node_maintenance: >-
+          {{ xconnect_node_maintenance | combine(
+               (xconnect_policy.spec.node_maintenance_overrides | default({})).get(
+                 common_target_hostname | default(''), {}),
+               recursive=true) }}
+
     # 采集侧的四个组件顺序与 deploy_observability_agent.yml 保持一致:
     # 先 exporter, 再 blackbox, 最后 Vector(它消费前面几位的本地监听端口)。
     - name: Converge node exporter
