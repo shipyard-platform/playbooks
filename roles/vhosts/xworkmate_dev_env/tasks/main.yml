@@ -74,3 +74,8 @@
   ansible.builtin.import_tasks: windows_manifest.yml
   when: xworkmate_dev_env_effective_os == 'windows'
   tags: [configure, validate]
+
+- name: Configure Phase 3 Vault KV v2 per-account policy and zero-disk secret injection
+  ansible.builtin.import_tasks: vault_inject.yml
+  when: xworkmate_vault_user_kv_enabled | bool
+  tags: [configure, validate, vault]

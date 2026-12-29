@@ -62,3 +62,22 @@ xworkmate_dev_env_darwin_mise_bin: "mise"
 # Never falls back to hardcoded user home paths.
 xworkmate_dev_env_windows_manifest_dir: ""
 xworkmate_dev_env_windows_preferred_manager: "auto"
+
+# Phase 3: Vault KV v2 per-account isolation & zero-disk runtime injection (opt-in).
+# Single explicit environment selector: must be one of "sit", "uat", or "prod" when enabled.
+# NEVER hardcode Vault addresses, tokens, tenant IDs, account IDs, or kv/shared paths here.
+xworkmate_vault_user_kv_enabled: false
+xworkmate_vault_env: ""
+xworkmate_vault_addr: ""
+xworkmate_vault_transport: "http"
+xworkmate_vault_token_ttl: "15m"
+xworkmate_vault_token_max_ttl: "15m"
+xworkmate_vault_jwt_user_claim: "sub"
+xworkmate_vault_jwt_bound_audiences:
+  - "xworkmate-bridge"
+xworkmate_vault_jwt_token_policies:
+  - "xworkmate-user-kv-{{ xworkmate_vault_env }}"
+xworkmate_vault_render_policies: false
+xworkmate_vault_policy_output_dir: ""
+# List of { key: "ENV_VAR_NAME", vaultPath: "vault://kv/<env>/users/<tenantId>/<accountId>/<category>#<KEY>" }
+xworkmate_vault_refs: []

@@ -1,0 +1,31 @@
+# Managed by roles/vhosts/xworkmate_dev_env (Phase 3 Vault KV v2 per-account isolation).
+# Environment: {{ xworkmate_vault_env }}
+#
+# Strict least-privilege policy bound via Vault Identity entity metadata:
+#   - Only accesses kv/{{ xworkmate_vault_env }}/users/<tenant_id>/<account_id>/*
+#   - Zero access to adjacent tenants, accounts, environments, or kv/shared
+#   - Zero sudo / sys / policy-administration capabilities
+
+path "kv/data/{{ xworkmate_vault_env }}/users/{% raw %}{{identity.entity.metadata.tenant_id}}/{{identity.entity.metadata.account_id}}{% endraw %}/cli" {
+  capabilities = ["create", "read", "update", "delete"]
+}
+
+path "kv/data/{{ xworkmate_vault_env }}/users/{% raw %}{{identity.entity.metadata.tenant_id}}/{{identity.entity.metadata.account_id}}{% endraw %}/mcp" {
+  capabilities = ["create", "read", "update", "delete"]
+}
+
+path "kv/data/{{ xworkmate_vault_env }}/users/{% raw %}{{identity.entity.metadata.tenant_id}}/{{identity.entity.metadata.account_id}}{% endraw %}/backup" {
+  capabilities = ["create", "read", "update", "delete"]
+}
+
+path "kv/data/{{ xworkmate_vault_env }}/users/{% raw %}{{identity.entity.metadata.tenant_id}}/{{identity.entity.metadata.account_id}}{% endraw %}/pqc-kek" {
+  capabilities = ["create", "read", "update", "delete"]
+}
+
+path "kv/metadata/{{ xworkmate_vault_env }}/users/{% raw %}{{identity.entity.metadata.tenant_id}}/{{identity.entity.metadata.account_id}}{% endraw %}" {
+  capabilities = ["list"]
+}
+
+path "kv/metadata/{{ xworkmate_vault_env }}/users/{% raw %}{{identity.entity.metadata.tenant_id}}/{{identity.entity.metadata.account_id}}{% endraw %}/*" {
+  capabilities = ["read", "list", "delete"]
+}

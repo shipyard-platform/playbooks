@@ -121,6 +121,33 @@ Inside WSL2, run `local-linux.yml` with `-e xworkmate_dev_env_edition=local-linu
 - `install`: tool installation tasks (Homebrew / `mise` / verified binary).
 - `configure`: user-scoped directory creation, `env.sh` rendering, and Windows manifest export.
 - `validate`: binary reachability checks, `env.sh` existence, and ADR-03 `sudo_required == false` assertion.
+- `vault`: Phase 3 Vault KV v2 policy/JWT role rendering and zero-disk in-memory secret injection.
+
+## Phase 3: Vault KV v2 Per-Account Isolation & Zero-Disk Injection
+
+Disabled by default (`xworkmate_vault_user_kv_enabled: false`). When enabled:
+
+- **Path contract**: `kv/<env>/users/<tenantId>/<accountId>/{cli,mcp,backup,pqc-kek}` with a single explicit `xworkmate_vault_env` in `sit|uat|prod`. Zero `kv/shared`, zero cross-env/cross-tenant/cross-account wildcards.
+- **Policy & JWT/OIDC role templates**:
+  - `templates/vault-user-kv-policy.hcl.j2` binds Vault identity entity metadata (`{{identity.entity.metadata.tenant_id}}` and `{{identity.entity.metadata.account_id}}`) to exact KV v2 categories.
+  - `templates/vault-user-jwt-role.json.j2` enforces `token_ttl: "15m"`, `token_max_ttl: "15m"`, `token_no_default_policy: true`, `bound_audiences`, and `claim_mappings` for `tenant_id` and `account_id`.
+- **Zero-disk runtime injection (`tasks/vault_inject.yml` + `files/resolve_vault_refs.py`)**:
+  - Reads short-lived `VAULT_TOKEN` exclusively from process env (never CLI args or files).
+  - Resolves `vault://kv/<env>/users/<tenantId>/<accountId>/<category>#<KEY>` strictly in memory via HTTPS (or loopback HTTP for tests) / `vault kv get` arg array.
+  - Every task touching tokens or secret values sets `no_log: true` and `cacheable: false` (preventing fact-cache persistence to `/tmp/ansible_facts`).
+  - Never writes `.env` or temp secret files to disk; redacts tokens and secret values from all stderr errors.
+
+| Phase 3 Variable | Default | Notes |
+| --- | --- | --- |
+| `xworkmate_vault_user_kv_enabled` | `false` | Opt-in gate for `tasks/vault_inject.yml`. |
+| `xworkmate_vault_env` | `""` | **Required** when enabled: `sit`, `uat`, or `prod`. |
+| `xworkmate_vault_addr` | `""` | HTTPS Vault URL (or `VAULT_ADDR` env var). |
+| `xworkmate_vault_transport` | `"http"` | `"http"` (stdlib) or `"cli"` (`vault kv get`). |
+| `xworkmate_vault_token_ttl` | `"15m"` | Must be `<= 15m` (`900s`). |
+| `xworkmate_vault_token_max_ttl` | `"15m"` | Must be `<= 15m` (`900s`). |
+| `xworkmate_vault_jwt_bound_audiences` | `["xworkmate-bridge"]` | Bound JWT audiences. |
+| `xworkmate_vault_render_policies` | `false` | Renders HCL policy + JWT role JSON when `xworkmate_vault_policy_output_dir` is set. |
+| `xworkmate_vault_refs` | `[]` | List of `{ key, vaultPath }` references resolved in memory only. |
 
 ## Rollback
 
