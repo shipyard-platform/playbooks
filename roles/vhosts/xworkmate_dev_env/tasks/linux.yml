@@ -1,0 +1,128 @@
+---
+# ADR-03 ENFORCED: Strictly user-scoped Linux reconciliation.
+#   - ZERO sudo / become: false everywhere.
+#   - ZERO system package managers (no apt / dnf / yum / package).
+#   - Installs solely inside xworkmate_dev_env_mise_root.
+#   - Generates scoped env.sh inside xworkmate_dev_env_mise_root (never touches /etc or /usr/local).
+
+- name: Assert ADR-03 user-scoped mise_root is explicitly provided and safe
+  ansible.builtin.assert:
+    that:
+      - xworkmate_dev_env_mode == 'user_scoped'
+      - xworkmate_dev_env_mise_root | string | trim | length > 0
+      - xworkmate_dev_env_mise_root is match('^/')
+      - "'..' not in (xworkmate_dev_env_mise_root | string).split('/')"
+      - xworkmate_dev_env_mise_root is not match('^/(etc|usr|bin|sbin|lib|lib64|var|opt|root|boot|proc|sys|dev)(/|$)')
+      - >-
+        (not (xworkmate_dev_env_cloud_web_strict_path | bool))
+        or (xworkmate_dev_env_edition != 'cloud-web')
+        or (xworkmate_dev_env_mise_root is match('^/mnt/xworkmate/tenants/[^/]+/[^/]+/env/mise$'))
+    fail_msg: >-
+      ADR-03 violation: Linux reconciliation requires xworkmate_dev_env_mode=user_scoped
+      and an explicit non-system xworkmate_dev_env_mise_root. For Cloud-Web it must match
+      /mnt/xworkmate/tenants/<tenantId>/<accountId>/env/mise.
+  become: false
+  tags: [always]
+
+- name: Refuse running mutating Linux apply as root
+  ansible.builtin.assert:
+    that:
+      - (xworkmate_dev_env_dry_run | bool) or (xworkmate_dev_env_allow_root_dry_run | bool) or ((ansible_facts['user_id'] | default(lookup('ansible.builtin.env', 'USER'))) != 'root')
+    fail_msg: >-
+      ADR-03 violation: mutating Linux reconciliation must run as an unprivileged user,
+      never as root.
+  become: false
+  tags: [install, configure]
+
+- name: Create user-scoped directories under xworkmate_dev_env_mise_root
+  ansible.builtin.file:
+    path: "{{ xworkmate_dev_env_mise_root }}{{ item.suffix }}"
+    state: directory
+    mode: "{{ item.mode }}"
+  loop:
+    - { suffix: "", mode: "0700" }
+    - { suffix: "/bin", mode: "0755" }
+    - { suffix: "/shims", mode: "0755" }
+    - { suffix: "/cache", mode: "0700" }
+    - { suffix: "/data", mode: "0700" }
+    - { suffix: "/config", mode: "0700" }
+    - { suffix: "/state", mode: "0700" }
+    - { suffix: "/tmp", mode: "0700" }
+    - { suffix: "/skills", mode: "0700" }
+    - { suffix: "/plugins", mode: "0700" }
+  loop_control:
+    label: "{{ xworkmate_dev_env_mise_root }}{{ item.suffix }}"
+  become: false
+  when: not (xworkmate_dev_env_dry_run | bool)
+  tags: [configure]
+
+- name: Render scoped env.sh inside xworkmate_dev_env_mise_root
+  ansible.builtin.template:
+    src: env.sh.j2
+    dest: "{{ xworkmate_dev_env_env_sh_path }}"
+    mode: "0644"
+  become: false
+  when: not (xworkmate_dev_env_dry_run | bool)
+  tags: [configure]
+
+- name: Reconcile user-scoped Linux tools via reconcile_linux.py
+  ansible.builtin.command:
+    argv: >-
+      {{
+        [
+          ansible_playbook_python | default('/usr/bin/python3'),
+          role_path ~ '/files/reconcile_linux.py',
+          '--resolved-json', xworkmate_dev_env_resolved | to_json,
+          '--mise-root', xworkmate_dev_env_mise_root,
+          '--edition', xworkmate_dev_env_edition,
+          '--mise-bin', xworkmate_dev_env_mise_bin,
+          '--mise-version', xworkmate_dev_env_mise_version,
+          '--mise-url-template', xworkmate_dev_env_mise_download_url_template,
+          '--mise-sha256-json', xworkmate_dev_env_mise_sha256 | to_json
+        ]
+        + (['--strict-cloud-web-path'] if (xworkmate_dev_env_cloud_web_strict_path | bool) else [])
+        + (['--dry-run'] if (xworkmate_dev_env_dry_run | bool or ansible_check_mode) else ['--apply'])
+      }}
+  register: xworkmate_dev_env_linux_reconcile
+  changed_when: >-
+    (not (xworkmate_dev_env_dry_run | bool))
+    and (not ansible_check_mode)
+    and ((xworkmate_dev_env_linux_reconcile.stdout | from_json).changed | default(false))
+  failed_when: xworkmate_dev_env_linux_reconcile.rc != 0
+  check_mode: false
+  become: false
+  tags: [install, configure, validate]
+
+- name: Parse Linux reconciliation summary
+  ansible.builtin.set_fact:
+    xworkmate_dev_env_linux_summary: "{{ xworkmate_dev_env_linux_reconcile.stdout | from_json }}"
+  become: false
+  tags: [install, configure, validate]
+
+- name: Display user-scoped Linux reconciliation summary
+  ansible.builtin.debug:
+    var: xworkmate_dev_env_linux_summary
+  become: false
+  tags: [install, configure, validate]
+
+- name: Verify scoped env.sh exists after apply
+  ansible.builtin.stat:
+    path: "{{ xworkmate_dev_env_env_sh_path }}"
+  register: xworkmate_dev_env_env_sh_stat
+  become: false
+  when:
+    - not (xworkmate_dev_env_dry_run | bool)
+    - not ansible_check_mode
+  tags: [validate]
+
+- name: Assert scoped env.sh is present after apply
+  ansible.builtin.assert:
+    that:
+      - xworkmate_dev_env_env_sh_stat.stat.exists
+      - xworkmate_dev_env_linux_summary.sudo_required is sameas false
+    fail_msg: "Scoped env.sh missing or ADR-03 sudo_required invariant violated."
+  become: false
+  when:
+    - not (xworkmate_dev_env_dry_run | bool)
+    - not ansible_check_mode
+  tags: [validate]

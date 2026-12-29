@@ -1,0 +1,20 @@
+---
+# Local macOS workstation entrypoint (ansible-pull compatible, zero sudo).
+#
+# Dry-run preview:
+#   ansible-playbook -i localhost, local-darwin.yml --check --diff
+# Apply explicit desired profile:
+#   ansible-playbook -i localhost, local-darwin.yml \
+#     -e xworkmate_dev_env_dry_run=false \
+#     -e @desired-env.json
+- name: Reconcile local macOS XWorkmate developer environment
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: true
+  vars:
+    xworkmate_dev_env_mode: local_workstation
+    xworkmate_dev_env_edition: desktop
+    xworkmate_dev_env_target_os: darwin
+  roles:
+    - role: vhosts/xworkmate_dev_env

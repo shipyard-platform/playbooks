@@ -1,0 +1,76 @@
+---
+- name: Assert base xworkmate_dev_env inputs
+  ansible.builtin.assert:
+    that:
+      - xworkmate_dev_env_mode in ['user_scoped', 'local_workstation']
+      - xworkmate_dev_env_dry_run is boolean
+      - xworkmate_dev_env_edition in ['cloud-web', 'local-linux', 'desktop']
+      - xworkmate_dev_env_catalog_path | string | length > 0
+      - xworkmate_dev_env_desired is mapping
+      - xworkmate_dev_env_sha256_overrides is mapping
+    fail_msg: >-
+      Invalid xworkmate_dev_env inputs. Check mode (user_scoped|local_workstation),
+      dry_run (bool), catalog_path, desired (mapping), and sha256_overrides (mapping).
+  tags: [always]
+
+- name: Determine target OS platform
+  ansible.builtin.set_fact:
+    xworkmate_dev_env_effective_os: >-
+      {{
+        (xworkmate_dev_env_target_os | string | lower)
+        if (xworkmate_dev_env_target_os | string | length > 0)
+        else (
+          'darwin' if (ansible_facts['os_family'] | default('')) == 'Darwin'
+          else ('windows' if (ansible_facts['os_family'] | default('')) == 'Windows' else 'linux')
+        )
+      }}
+  tags: [always]
+
+- name: Assert supported target OS platform
+  ansible.builtin.assert:
+    that:
+      - xworkmate_dev_env_effective_os in ['darwin', 'linux', 'windows']
+    fail_msg: >-
+      Unsupported xworkmate_dev_env target OS '{{ xworkmate_dev_env_effective_os }}'.
+      Expected darwin, linux, or windows.
+  tags: [always]
+
+- name: Resolve and validate desired tools from tool-catalog.yaml
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python | default('/usr/bin/python3') }}"
+      - "{{ role_path }}/files/resolve_catalog.py"
+      - --catalog
+      - "{{ xworkmate_dev_env_catalog_path }}"
+      - --platform
+      - "{{ xworkmate_dev_env_effective_os }}"
+      - --desired-json
+      - "{{ xworkmate_dev_env_desired | to_json }}"
+      - --sha256-overrides-json
+      - "{{ xworkmate_dev_env_sha256_overrides | to_json }}"
+  register: xworkmate_dev_env_resolve_cmd
+  changed_when: false
+  failed_when: xworkmate_dev_env_resolve_cmd.rc != 0
+  check_mode: false
+  become: false
+  tags: [always]
+
+- name: Store resolved catalog plan fact
+  ansible.builtin.set_fact:
+    xworkmate_dev_env_resolved: "{{ xworkmate_dev_env_resolve_cmd.stdout | from_json }}"
+  tags: [always]
+
+- name: Reconcile macOS workstation developer environment
+  ansible.builtin.import_tasks: darwin.yml
+  when: xworkmate_dev_env_effective_os == 'darwin'
+  tags: [install, configure, validate]
+
+- name: Reconcile user-scoped Linux developer environment (ADR-03 zero-sudo)
+  ansible.builtin.import_tasks: linux.yml
+  when: xworkmate_dev_env_effective_os == 'linux'
+  tags: [install, configure, validate]
+
+- name: Export validated Windows desired-env manifest
+  ansible.builtin.import_tasks: windows_manifest.yml
+  when: xworkmate_dev_env_effective_os == 'windows'
+  tags: [configure, validate]

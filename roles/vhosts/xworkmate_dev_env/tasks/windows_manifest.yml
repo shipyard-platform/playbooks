@@ -1,0 +1,61 @@
+---
+# Generates a validated desired-env manifest consumed by the native Windows
+# PowerShell reconciler (`files/xworkmate-env-reconcile.ps1`).
+# Optional WSL2 users may invoke `local-linux.yml` directly inside WSL2.
+
+- name: Assert Windows manifest output directory is explicitly supplied
+  ansible.builtin.assert:
+    that:
+      - xworkmate_dev_env_windows_manifest_dir | string | trim | length > 0
+      - xworkmate_dev_env_windows_preferred_manager in ['auto', 'winget', 'scoop', 'mise']
+    fail_msg: >-
+      Supply xworkmate_dev_env_windows_manifest_dir explicitly when rendering
+      Windows desired-env manifests.
+  become: false
+  tags: [always]
+
+- name: Ensure Windows manifest output directory exists
+  ansible.builtin.file:
+    path: "{{ xworkmate_dev_env_windows_manifest_dir }}"
+    state: directory
+    mode: "0700"
+  become: false
+  tags: [configure]
+
+- name: Render validated Windows desired-env JSON manifest
+  ansible.builtin.copy:
+    dest: "{{ xworkmate_dev_env_windows_manifest_dir }}/xworkmate-desired-env.json"
+    mode: "0600"
+    content: "{{ xworkmate_dev_env_resolved | to_nice_json }}\n"
+  become: false
+  tags: [configure]
+
+- name: Render validated Windows desired-env YAML manifest
+  ansible.builtin.copy:
+    dest: "{{ xworkmate_dev_env_windows_manifest_dir }}/xworkmate-desired-env.yaml"
+    mode: "0600"
+    content: "{{ xworkmate_dev_env_resolved | to_nice_yaml(indent=2) }}"
+  become: false
+  tags: [configure]
+
+- name: Print native Windows PowerShell reconcile command preview
+  ansible.builtin.debug:
+    msg:
+      dry_run_command: >-
+        pwsh -NoProfile -File {{ role_path }}/files/xworkmate-env-reconcile.ps1
+        -DryRun
+        -CatalogPath {{ xworkmate_dev_env_catalog_path }}
+        -DesiredPath {{ xworkmate_dev_env_windows_manifest_dir }}/xworkmate-desired-env.json
+        -PreferredManager {{ xworkmate_dev_env_windows_preferred_manager }}
+      apply_command: >-
+        pwsh -NoProfile -File {{ role_path }}/files/xworkmate-env-reconcile.ps1
+        -DryRun:$false -AllowApply
+        -CatalogPath {{ xworkmate_dev_env_catalog_path }}
+        -DesiredPath {{ xworkmate_dev_env_windows_manifest_dir }}/xworkmate-desired-env.json
+        -PreferredManager {{ xworkmate_dev_env_windows_preferred_manager }}
+      wsl2_alternative: >-
+        ansible-pull -U https://github.com/shipyard-platform/playbooks.git -i localhost,
+        local-linux.yml --check --diff -e xworkmate_dev_env_edition=local-linux
+        -e xworkmate_dev_env_mise_root=$HOME/.local/share/xworkmate/mise
+  become: false
+  tags: [validate]
