@@ -1,0 +1,81 @@
+---
+- name: Check immutable declaration input
+  ansible.builtin.assert:
+    that:
+      - archive_gitops_sha is match('^[a-f0-9]{40}$')
+      - archive_manifest is match('^topology/[a-z0-9-]+/selfhost/archive-reader.yaml$')
+
+- name: Read the selected declaration
+  ansible.builtin.uri:
+    url: "https://raw.githubusercontent.com/shipyard-platform/gitops/{{ archive_gitops_sha }}/{{ archive_manifest }}"
+    return_content: true
+    follow_redirects: none
+  register: archive_response
+  check_mode: false
+
+- name: Bind archive settings
+  ansible.builtin.set_fact:
+    archive_spec: "{{ archive_response.content | from_yaml }}"
+
+- name: Get local operating system hostname
+  ansible.builtin.command: hostname
+  changed_when: false
+  check_mode: false
+  register: archive_hostname
+
+- name: Verify the staged reader
+  ansible.builtin.stat:
+    path: /usr/local/libexec/obs-archive-reader-hk02
+    checksum_algorithm: sha256
+  register: archive_artifact
+
+- name: Validate host, artifact and memory budget
+  ansible.builtin.assert:
+    that:
+      - archive_spec.schema == 'archive-reader/v1'
+      - archive_spec.host == archive_hostname.stdout
+      - archive_artifact.stat.checksum == archive_spec.reader.sha256
+      - archive_spec.reader.go_memory_mib is integer
+      - archive_spec.reader.high_mib is integer
+      - archive_spec.reader.max_mib is integer
+      - 0 < archive_spec.reader.go_memory_mib < archive_spec.reader.high_mib < archive_spec.reader.max_mib
+      - archive_spec.collector_enabled is false
+
+- name: Require a previously drained and stopped validation collector
+  ansible.builtin.command: systemctl show obs-central -p ActiveState --value
+  register: archive_collector
+  changed_when: false
+  check_mode: false
+  failed_when: archive_collector.stdout != 'inactive'
+
+- name: Keep the retired validation collector disabled
+  ansible.builtin.systemd_service:
+    name: obs-central.service
+    enabled: false
+
+- name: Create reader override directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/obs-archive-reader.service.d
+    state: directory
+    mode: '0755'
+
+- name: Apply the verified reader
+  ansible.builtin.template:
+    src: bounded.conf.j2
+    dest: /etc/systemd/system/obs-archive-reader.service.d/40-bounded-list.conf
+    mode: '0644'
+    backup: true
+  notify: Restart archive reader
+
+- name: Apply pending changes before probing
+  ansible.builtin.meta: flush_handlers
+
+- name: Verify reader health
+  ansible.builtin.uri:
+    url: http://127.0.0.1:18439/healthz
+    use_proxy: false
+  register: archive_health
+  until: archive_health.status == 200
+  retries: 5
+  delay: 1
+  when: not ansible_check_mode

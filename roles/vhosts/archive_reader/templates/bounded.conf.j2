@@ -1,0 +1,6 @@
+[Service]
+ExecStart=
+ExecStart=/usr/local/libexec/obs-archive-reader-hk02 -mode=read -port=18439 -mount=/srv/victoria_archive -auth-config=/run/credentials/obs-archive-reader.service/auth.yaml
+Environment=GOMEMLIMIT={{ archive_spec.reader.go_memory_mib }}MiB
+MemoryHigh={{ archive_spec.reader.high_mib }}M
+MemoryMax={{ archive_spec.reader.max_mib }}M

@@ -1,0 +1,6 @@
+---
+- name: Restart archive reader
+  ansible.builtin.systemd_service:
+    name: obs-archive-reader.service
+    daemon_reload: true
+    state: restarted
