@@ -1,93 +1,111 @@
 ---
-- name: Determine archive architecture
-  ansible.builtin.set_fact:
-    blackbox_archive_arch: "{{ (blackbox_arch_map | default({})).get((ansible_architecture | lower), 'linux-amd64') }}"
+- name: Install and start blackbox exporter
+  when: blackbox_service_enabled | bool
+  block:
+    - name: Determine archive architecture
+      ansible.builtin.set_fact:
+        blackbox_archive_arch: "{{ (blackbox_arch_map | default({})).get((ansible_architecture | lower), 'linux-amd64') }}"
 
-- name: Compute archive information
-  ansible.builtin.set_fact:
-    blackbox_archive_name: "blackbox_exporter-{{ blackbox_version }}.{{ blackbox_archive_arch }}"
-    blackbox_archive_file: "{{ blackbox_tmp_dir }}/blackbox_exporter-{{ blackbox_version }}.{{ blackbox_archive_arch }}.tar.gz"
-    blackbox_archive_url: "{{ blackbox_download_base_url }}/{{ blackbox_version }}/blackbox_exporter-{{ blackbox_version }}.{{ blackbox_archive_arch }}.tar.gz"
-    blackbox_archive_fallback_url: "{{ blackbox_download_fallback_base_url }}/blackbox_exporter-{{ blackbox_version }}.{{ blackbox_archive_arch }}.tar.gz"
+    - name: Compute archive information
+      ansible.builtin.set_fact:
+        blackbox_archive_name: "blackbox_exporter-{{ blackbox_version }}.{{ blackbox_archive_arch }}"
+        blackbox_archive_file: "{{ blackbox_tmp_dir }}/blackbox_exporter-{{ blackbox_version }}.{{ blackbox_archive_arch }}.tar.gz"
+        blackbox_archive_url: "{{ blackbox_download_base_url }}/{{ blackbox_version }}/blackbox_exporter-{{ blackbox_version }}.{{ blackbox_archive_arch }}.tar.gz"
+        blackbox_archive_fallback_url: "{{ blackbox_download_fallback_base_url }}/blackbox_exporter-{{ blackbox_version }}.{{ blackbox_archive_arch }}.tar.gz"
 
-- name: Ensure user exists
-  ansible.builtin.user:
-    name: "{{ blackbox_user }}"
-    shell: /usr/sbin/nologin
-    system: true
-    create_home: false
+    - name: Ensure user exists
+      ansible.builtin.user:
+        name: "{{ blackbox_user }}"
+        shell: /usr/sbin/nologin
+        system: true
+        create_home: false
 
-- name: Create config dir
-  ansible.builtin.file:
-    path: "{{ blackbox_conf_dir }}"
-    state: directory
-    owner: "{{ blackbox_user }}"
-    group: "{{ blackbox_user }}"
-    mode: "0750"
+    - name: Create config dir
+      ansible.builtin.file:
+        path: "{{ blackbox_conf_dir }}"
+        state: directory
+        owner: "{{ blackbox_user }}"
+        group: "{{ blackbox_user }}"
+        mode: "0750"
 
-- name: Download blackbox_exporter from the configured mirror
-  ansible.builtin.get_url:
-    url: "{{ blackbox_archive_url }}"
-    dest: "{{ blackbox_archive_file }}"
-    mode: "0644"
-    timeout: "{{ blackbox_download_timeout }}"
-  when: blackbox_download_use_mirror | bool
-  register: blackbox_mirror_download
-  failed_when: false
+    - name: Download blackbox_exporter from the configured mirror
+      ansible.builtin.get_url:
+        url: "{{ blackbox_archive_url }}"
+        dest: "{{ blackbox_archive_file }}"
+        mode: "0644"
+        timeout: "{{ blackbox_download_timeout }}"
+      when: blackbox_download_use_mirror | bool
+      register: blackbox_mirror_download
+      failed_when: false
 
-- name: Report mirror fallback
-  ansible.builtin.debug:
-    msg: "Blackbox mirror unavailable; downloading the upstream release."
-  when:
-    - blackbox_download_use_mirror | bool
-    - (blackbox_mirror_download.status_code | default(0) | int) not in [200, 304]
+    - name: Report mirror fallback
+      ansible.builtin.debug:
+        msg: "Blackbox mirror unavailable; downloading the upstream release."
+      when:
+        - blackbox_download_use_mirror | bool
+        - (blackbox_mirror_download.status_code | default(0) | int) not in [200, 304]
 
-- name: Download blackbox_exporter from the upstream release
-  ansible.builtin.get_url:
-    url: "{{ blackbox_archive_fallback_url }}"
-    dest: "{{ blackbox_archive_file }}"
-    mode: "0644"
-    timeout: "{{ blackbox_download_timeout }}"
-  when: >-
-    not (blackbox_download_use_mirror | bool) or
-    (blackbox_mirror_download.status_code | default(0) | int) not in [200, 304]
+    - name: Download blackbox_exporter from the upstream release
+      ansible.builtin.get_url:
+        url: "{{ blackbox_archive_fallback_url }}"
+        dest: "{{ blackbox_archive_file }}"
+        mode: "0644"
+        timeout: "{{ blackbox_download_timeout }}"
+      when: >-
+        not (blackbox_download_use_mirror | bool) or
+        (blackbox_mirror_download.status_code | default(0) | int) not in [200, 304]
 
-- name: Unpack archive
-  ansible.builtin.unarchive:
-    src: "{{ blackbox_archive_file }}"
-    dest: "{{ blackbox_tmp_dir }}"
-    remote_src: true
+    - name: Unpack archive
+      ansible.builtin.unarchive:
+        src: "{{ blackbox_archive_file }}"
+        dest: "{{ blackbox_tmp_dir }}"
+        remote_src: true
 
-- name: Install binary
-  ansible.builtin.copy:
-    src: "{{ blackbox_tmp_dir }}/{{ blackbox_archive_name }}/blackbox_exporter"
-    dest: "{{ blackbox_bin }}"
-    mode: "0755"
-    owner: "root"
-    group: "root"
-    remote_src: true
-  notify: Restart blackbox
+    - name: Install binary
+      ansible.builtin.copy:
+        src: "{{ blackbox_tmp_dir }}/{{ blackbox_archive_name }}/blackbox_exporter"
+        dest: "{{ blackbox_bin }}"
+        mode: "0755"
+        owner: "root"
+        group: "root"
+        remote_src: true
+      notify: Restart blackbox
 
-- name: Render blackbox configuration
-  ansible.builtin.template:
-    src: "blackbox.yml.j2"
-    dest: "{{ blackbox_conf_file }}"
-    owner: "{{ blackbox_user }}"
-    group: "{{ blackbox_user }}"
-    mode: "0640"
-  notify: Restart blackbox
+    - name: Render blackbox configuration
+      ansible.builtin.template:
+        src: "blackbox.yml.j2"
+        dest: "{{ blackbox_conf_file }}"
+        owner: "{{ blackbox_user }}"
+        group: "{{ blackbox_user }}"
+        mode: "0640"
+      notify: Restart blackbox
 
-- name: Install systemd unit
-  ansible.builtin.template:
-    src: "blackbox.service.j2"
-    dest: "/etc/systemd/system/blackbox.service"
-    mode: "0644"
-  notify:
-    - Daemon reload
-    - Restart blackbox
+    - name: Install systemd unit
+      ansible.builtin.template:
+        src: "blackbox.service.j2"
+        dest: "/etc/systemd/system/blackbox.service"
+        mode: "0644"
+      notify:
+        - Daemon reload
+        - Restart blackbox
 
-- name: Enable and start service
+    - name: Enable and start service
+      ansible.builtin.systemd:
+        name: blackbox
+        enabled: true
+        state: started
+
+- name: Check whether blackbox systemd unit exists
+  ansible.builtin.stat:
+    path: /etc/systemd/system/blackbox.service
+  register: blackbox_unit_stat
+  when: not (blackbox_service_enabled | bool)
+
+- name: Disable and stop blackbox service when disabled
   ansible.builtin.systemd:
     name: blackbox
-    enabled: true
-    state: started
+    enabled: false
+    state: stopped
+  when:
+    - not (blackbox_service_enabled | bool)
+    - blackbox_unit_stat.stat.exists | default(false)

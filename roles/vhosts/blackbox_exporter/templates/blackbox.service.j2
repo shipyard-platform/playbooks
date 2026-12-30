@@ -10,7 +10,7 @@ Group={{ blackbox_user }}
 # 之前没有任何上限, Go 运行时按 GOGC=100 随意扩张, 实测 VmSize 到 1.2-1.6GiB、
 # heap_sys 到 380MiB(其中大部分是可回收的 idle heap), 在 1GiB 内存的边缘机上
 # 会触发 swap。GOMEMLIMIT 让 GC 在软上限附近持续回收, 比单纯 cgroup 限额更早生效。
-Environment=GOMEMLIMIT={{ blackbox_memory_max | default('96M') }}
+Environment=GOMEMLIMIT={{ blackbox_gomemlimit | default('96MiB') }}
 Environment=GOGC={{ blackbox_gogc | default('50') }}
 ExecStart={{ blackbox_bin }} \
   --config.file={{ blackbox_conf_file }} \

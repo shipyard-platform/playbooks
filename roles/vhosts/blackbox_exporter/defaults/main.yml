@@ -20,10 +20,17 @@ blackbox_download_fallback_base_url: >-
 blackbox_tmp_dir: "/tmp"
 dl_business_host: "dl.svc.plus"
 
+# 是否安装并启用 blackbox.service。边缘 ansible-pull 入口默认关闭（见
+# pull_observability_agent.yml），显式部署入口可保持开启或按需覆盖。
+blackbox_service_enabled: true
+
 # 资源上限。边缘机内存 1GiB 左右, blackbox 的稳态驻留只有 20-35MiB, 峰值 68MiB;
 # 这里给 96M 硬上限 + GOMEMLIMIT 软上限, 只压住异常膨胀, 不影响正常探测。
+# 注意: Go 运行时的 GOMEMLIMIT 只接受 B/KiB/MiB/GiB/TiB 后缀，不能复用
+# systemd 的 M/G 单位（否则启动即 fatal error: malformed GOMEMLIMIT）。
 blackbox_memory_high: "64M"
 blackbox_memory_max: "96M"
+blackbox_gomemlimit: "96MiB"
 blackbox_cpu_quota: "50%"
 blackbox_gogc: "50"
 blackbox_https_ssl_timeout: "5s"

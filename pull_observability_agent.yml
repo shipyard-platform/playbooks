@@ -140,6 +140,8 @@
     - name: Converge blackbox exporter
       ansible.builtin.import_role:
         name: vhosts/blackbox_exporter
+      vars:
+        blackbox_service_enabled: "{{ pull_blackbox_exporter_enabled | default(false) | bool }}"
 
     - name: Check if unified xconnect-proxy-xray service is active
       ansible.builtin.command: systemctl is-active --quiet xconnect-proxy-xray.service
