@@ -23,9 +23,16 @@
     tls_cert_vault_env_files:
       - /etc/ansible-pull/tls-vault.env
       - /root/init.sh
+      - /root/.node-secrets
     tls_cert_min_valid_seconds: 2592000
     tls_cert_backup_root: /var/backups/tls-rotation-auto
     tls_cert_targets:
+      - path: /etc/xconnect/tls/agent-proxy.crt
+        kind: crt
+        engine: xray
+      - path: /etc/xconnect/tls/agent-proxy.key
+        kind: key
+        engine: xray
       - path: /etc/caddy/tls/agent-proxy.crt
         kind: crt
         engine: xray

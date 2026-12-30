@@ -1,0 +1,3 @@
+# XConnect TLS path migration
+
+This role updates the Xray configuration and agent templates to use the declared standalone TLS directory. The current and destination certificates must already be independently staged, identical, and readable by the Xray service account. The utility validates the replacement configuration before updating files, retains root-only backups, restarts the Xray service once, and restores the prior configuration if service startup fails. Run one host at a time and validate ingress and transport health before proceeding. An unchanged second run does not restart the service.

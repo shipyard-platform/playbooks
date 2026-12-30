@@ -1,0 +1,38 @@
+---
+- name: Migrate the declared XConnect TLS path
+  hosts: localhost
+  connection: local
+  become: true
+  gather_facts: false
+  vars:
+    gitops_dir: "{{ lookup('ansible.builtin.env', 'GITOPS_CHECKOUT_DIR') | default('/var/lib/ansible-pull/gitops', true) }}"
+    deploy_env: "{{ lookup('ansible.builtin.env', 'DEPLOY_ENV') | default('prod', true) }}"
+  tasks:
+    - name: Detect the XConnect proxy
+      ansible.builtin.stat:
+        path: /etc/systemd/system/xconnect-proxy-xray.service
+      register: tls_proxy
+
+    - name: Find the node maintenance declaration
+      ansible.builtin.set_fact:
+        tls_policy_files: "{{ query('ansible.builtin.fileglob', gitops_dir ~ '/topology/' ~ deploy_env ~ '/selfhost/xconnect-regional-pool*.yaml') }}"
+      when: tls_proxy.stat.exists
+
+    - name: Require an unambiguous maintenance declaration
+      ansible.builtin.assert:
+        that:
+          - tls_policy_files | length == 1
+      when: tls_proxy.stat.exists
+
+    - name: Load the maintenance declaration
+      ansible.builtin.include_vars:
+        file: "{{ tls_policy_files | first }}"
+        name: tls_policy
+      when: tls_proxy.stat.exists
+
+    - name: Apply the declared XConnect TLS migration
+      ansible.builtin.import_role:
+        name: vhosts/xconnect_tls_path
+      when:
+        - tls_proxy.stat.exists
+        - (tls_policy.spec.node_maintenance.tls.xray_dir | default('')) == '/etc/xconnect/tls'

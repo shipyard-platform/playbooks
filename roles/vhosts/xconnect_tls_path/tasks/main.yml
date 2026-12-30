@@ -1,0 +1,15 @@
+---
+- name: Install the XConnect TLS path migration utility
+  ansible.builtin.copy:
+    src: migrate_tls_path.py
+    dest: /usr/local/libexec/xconnect-tls-path-migrate
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Migrate the validated Xray certificate references
+  ansible.builtin.command:
+    argv: [/usr/local/libexec/xconnect-tls-path-migrate]
+  register: xconnect_tls_migration
+  changed_when: xconnect_tls_migration.stdout == 'changed'
+  when: not ansible_check_mode
