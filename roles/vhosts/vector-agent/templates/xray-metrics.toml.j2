@@ -3,16 +3,18 @@
 {% set xray_obs_runtime_form = vector_observability_runtime_form | default(runtime_form | default(cmdb_runtime_form | default('systemd', true), true), true) %}
 {% set xray_obs_account = vector_observability_project_id | default(project_id | default(cmdb_project_id | default(account | default('unknown', true), true), true), true) %}
 {% set xray_obs_resource_key = vector_observability_resource_key | default(resource_key | default(cmdb_resource_key | default(vector_observability_provider ~ ':' ~ xray_obs_account ~ ':' ~ xray_obs_region ~ ':' ~ xray_obs_resource_id, true), true), true) %}
+{% set xray_vector_policy = ((xconnect_node_maintenance | default({})).get('vector', {})) %}
+{% set xray_scrape_interval_secs = xray_vector_policy.get('scrape_interval_secs', vector_scrape_interval | default('60') | replace('s', '') | int) | int %}
 [sources.xray_xhttp_metrics]
 type = "prometheus_scrape"
 endpoints = ["http://127.0.0.1:8080/scrape"]
-scrape_interval_secs = {{ vector_scrape_interval | default('15') | replace('s', '') | int }}
+scrape_interval_secs = {{ xray_scrape_interval_secs }}
 
 {% if not (xray_merged_mode | default(true) | bool) %}
 [sources.xray_tcp_metrics]
 type = "prometheus_scrape"
 endpoints = ["http://127.0.0.1:8081/scrape"]
-scrape_interval_secs = {{ vector_scrape_interval | default('15') | replace('s', '') | int }}
+scrape_interval_secs = {{ xray_scrape_interval_secs }}
 {% endif %}
 
 [transforms.add_xray_xhttp_labels]

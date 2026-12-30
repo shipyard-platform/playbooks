@@ -6,6 +6,8 @@
 {% set xhttp_obs_runtime_form = vector_observability_runtime_form | default(runtime_form | default(cmdb_runtime_form | default('systemd', true), true), true) %}
 {% set xhttp_obs_account = vector_observability_project_id | default(project_id | default(cmdb_project_id | default(account | default('unknown', true), true), true), true) %}
 {% set xhttp_obs_resource_key = vector_observability_resource_key | default(resource_key | default(cmdb_resource_key | default(xhttp_obs_provider ~ ':' ~ xhttp_obs_account ~ ':' ~ xhttp_obs_region ~ ':' ~ xhttp_obs_resource_id, true), true), true) %}
+{% set xhttp_vector_policy = ((xconnect_node_maintenance | default({})).get('vector', {})) %}
+{% set xhttp_scrape_interval_secs = xhttp_vector_policy.get('scrape_interval_secs', vector_scrape_interval | default('60') | replace('s', '') | int) | int %}
 {% if vector_xhttp_add_xray_scrape | default(false) | bool %}
 {% include 'xray-metrics.toml.j2' %}
 
@@ -14,7 +16,7 @@
 [sources.xhttp_caddy_metrics]
 type = "prometheus_scrape"
 endpoints = ["http://127.0.0.1:2019/metrics"]
-scrape_interval_secs = 15
+scrape_interval_secs = {{ xhttp_scrape_interval_secs }}
 
 [transforms.xhttp_caddy_labels]
 type = "remap"
