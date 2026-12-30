@@ -20,6 +20,7 @@
   vars:
     xconnect_edge_proxy_first: true
 - import_playbook: pull_xconnect_ingress_exclusion.yml
+- import_playbook: pull_xconnect_service_hygiene.yml
 - import_playbook: pull_haproxy_weights.yml
 - import_playbook: pull_fluxgate_virtual_entrypoints.yml
 - import_playbook: pull_observability_agent.yml
