@@ -1,0 +1,38 @@
+---
+- name: Enforce the declared XConnect ingress exclusivity
+  hosts: localhost
+  connection: local
+  become: true
+  gather_facts: false
+  vars:
+    gitops_dir: "{{ lookup('ansible.builtin.env', 'GITOPS_CHECKOUT_DIR') | default('/var/lib/ansible-pull/gitops', true) }}"
+    deploy_env: "{{ lookup('ansible.builtin.env', 'DEPLOY_ENV') | default('prod', true) }}"
+  tasks:
+    - name: Find the XConnect edge service
+      ansible.builtin.stat:
+        path: /etc/systemd/system/xconnect-proxy-xray.service
+      register: ingress_proxy_unit
+
+    - name: Resolve the regional maintenance declaration
+      ansible.builtin.set_fact:
+        ingress_policy_files: "{{ query('ansible.builtin.fileglob', gitops_dir ~ '/topology/' ~ deploy_env ~ '/selfhost/xconnect-regional-pool*.yaml') }}"
+      when: ingress_proxy_unit.stat.exists
+
+    - name: Require an unambiguous regional declaration
+      ansible.builtin.assert:
+        that:
+          - ingress_policy_files | length == 1
+      when: ingress_proxy_unit.stat.exists
+
+    - name: Load the regional maintenance declaration
+      ansible.builtin.include_vars:
+        file: "{{ ingress_policy_files | first }}"
+        name: ingress_policy
+      when: ingress_proxy_unit.stat.exists
+
+    - name: Apply the declared Caddy retirement policy
+      ansible.builtin.import_role:
+        name: vhosts/xconnect_ingress_exclusion
+      when:
+        - ingress_proxy_unit.stat.exists
+        - (ingress_policy.spec.node_maintenance.ingress.caddy_when_alternate_active | default('')) == 'absent'
