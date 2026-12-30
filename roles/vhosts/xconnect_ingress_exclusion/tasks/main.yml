@@ -1,0 +1,47 @@
+---
+- name: Inspect alternate ingress services
+  ansible.builtin.command:
+    argv: [systemctl, is-active, "{{ item }}"]
+  loop:
+    - haproxy.service
+    - fluxgate.service
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  register: alternate_ingress
+
+- name: Require exactly one active alternate ingress
+  ansible.builtin.assert:
+    that:
+      - alternate_ingress.results | selectattr('rc', 'equalto', 0) | list | length == 1
+    fail_msg: The Caddy retirement requires one active HAProxy or Fluxgate service.
+
+- name: Inspect installed Caddy units
+  ansible.builtin.service_facts:
+
+- name: Stop and disable installed Caddy units
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop:
+    - caddy.service
+    - caddy-api.service
+  when:
+    - item in ansible_facts.services
+    - ansible_facts.services[item].status | default('not-found') not in ['not-found', 'masked', 'static']
+
+- name: Remove the Caddy package while preserving its configuration files
+  ansible.builtin.apt:
+    name: caddy
+    state: absent
+    purge: false
+    autoremove: false
+
+- name: Confirm there is no Caddy process
+  ansible.builtin.command:
+    argv: [pgrep, -x, caddy]
+  register: caddy_process
+  changed_when: false
+  failed_when: caddy_process.rc not in [1]
+  check_mode: false
