@@ -1,5 +1,6 @@
 # Vector Configuration optimized for low resource footprint
 {% set xconnect_vector_policy = ((xconnect_node_maintenance | default({})).get('vector', {})) %}
+{% set base_scrape_interval_secs = xconnect_vector_policy.get('scrape_interval_secs', vector_scrape_interval | default('60') | replace('s', '') | int) | int %}
 {% set obs_k3s_node = (vector_k3s_node_effective | default(false) | bool) or ('k3s' in (group_names | default([]))) or ('k3s_server' in (group_names | default([]))) or ('k3s_agent' in (group_names | default([]))) or ((runtime_form | default(cmdb_runtime_form | default(''))) == 'k3s') %}
 {% set obs_docker_logs_enabled = (vector_docker_logs_enabled | bool) if (vector_docker_logs_enabled is defined) else ((false if obs_k3s_node else (vector_docker_logs_enabled_effective | default(true) | bool))) %}
 {% set obs_runtime_form = vector_observability_runtime_form | default(runtime_form | default(cmdb_runtime_form | default('k3s' if obs_k3s_node else ('docker' if obs_docker_logs_enabled else 'systemd'), true), true), true) %}
@@ -23,7 +24,7 @@ enabled = false # Disable API to save memory
 # ==========================================
 [sources.internal_metrics]
 type = "internal_metrics"
-scrape_interval_secs = {{ xconnect_vector_policy.get('internal_metrics_scrape_interval_secs', 30) | int }}
+scrape_interval_secs = {{ xconnect_vector_policy.get('internal_metrics_scrape_interval_secs', 60) | int }}
 
 {% include 'xhttp-monitoring.toml.j2' %}
 
@@ -31,21 +32,21 @@ scrape_interval_secs = {{ xconnect_vector_policy.get('internal_metrics_scrape_in
 [sources.node_metrics]
 type = "prometheus_scrape"
 endpoints = ["http://127.0.0.1:9100/metrics"]
-scrape_interval_secs = {{ vector_scrape_interval | default('15') | replace('s', '') | int }}
+scrape_interval_secs = {{ base_scrape_interval_secs }}
 {% endif %}
 
 {% if obs_process_metrics_enabled %}
 [sources.process_metrics]
 type = "prometheus_scrape"
 endpoints = ["http://127.0.0.1:9256/metrics"]
-scrape_interval_secs = {{ vector_scrape_interval | default('15') | replace('s', '') | int }}
+scrape_interval_secs = {{ base_scrape_interval_secs }}
 {% endif %}
 
 {% if vector_caddy_metrics_enabled | default(false) | bool %}
 [sources.caddy_metrics]
 type = "prometheus_scrape"
 endpoints = [{{ vector_caddy_metrics_endpoint | default('http://127.0.0.1:2019/metrics') | to_json }}]
-scrape_interval_secs = {{ vector_scrape_interval | default('15') | replace('s', '') | int }}
+scrape_interval_secs = {{ base_scrape_interval_secs }}
 scrape_timeout_secs = 5
 {% endif %}
 
@@ -53,7 +54,7 @@ scrape_timeout_secs = 5
 [sources.caddy_health_probe]
 type = "prometheus_scrape"
 endpoints = ["http://127.0.0.1:9115/probe?module=http_2xx&target={{ vector_caddy_metrics_endpoint | default('http://127.0.0.1:2019/metrics') | urlencode }}"]
-scrape_interval_secs = {{ vector_scrape_interval | default('15') | replace('s', '') | int }}
+scrape_interval_secs = {{ base_scrape_interval_secs }}
 scrape_timeout_secs = 10
 {% endif %}
 
@@ -61,7 +62,7 @@ scrape_timeout_secs = 10
 [sources.haproxy_metrics]
 type = "prometheus_scrape"
 endpoints = [{{ vector_haproxy_metrics_endpoint | default('http://127.0.0.1:8404/metrics') | to_json }}]
-scrape_interval_secs = {{ vector_scrape_interval | default('15') | replace('s', '') | int }}
+scrape_interval_secs = {{ base_scrape_interval_secs }}
 scrape_timeout_secs = 5
 {% endif %}
 
@@ -69,7 +70,7 @@ scrape_timeout_secs = 5
 [sources.haproxy_health_probe]
 type = "prometheus_scrape"
 endpoints = ["http://127.0.0.1:9115/probe?module=http_2xx&target={{ vector_haproxy_metrics_endpoint | default('http://127.0.0.1:8404/metrics') | urlencode }}"]
-scrape_interval_secs = {{ vector_scrape_interval | default('15') | replace('s', '') | int }}
+scrape_interval_secs = {{ base_scrape_interval_secs }}
 scrape_timeout_secs = 10
 {% endif %}
 
@@ -77,7 +78,7 @@ scrape_timeout_secs = 10
 [sources.fluxgate_metrics]
 type = "prometheus_scrape"
 endpoints = [{{ vector_fluxgate_metrics_endpoint | default('http://127.0.0.1:9102/metrics') | to_json }}]
-scrape_interval_secs = {{ vector_scrape_interval | default('15') | replace('s', '') | int }}
+scrape_interval_secs = {{ base_scrape_interval_secs }}
 scrape_timeout_secs = 5
 {% endif %}
 
@@ -85,7 +86,7 @@ scrape_timeout_secs = 5
 [sources.fluxgate_health_probe]
 type = "prometheus_scrape"
 endpoints = ["http://127.0.0.1:9115/probe?module=http_2xx&target={{ vector_fluxgate_metrics_endpoint | default('http://127.0.0.1:9102/metrics') | urlencode }}"]
-scrape_interval_secs = {{ vector_scrape_interval | default('15') | replace('s', '') | int }}
+scrape_interval_secs = {{ base_scrape_interval_secs }}
 scrape_timeout_secs = 10
 {% endif %}
 
@@ -96,7 +97,7 @@ scrape_timeout_secs = 10
 [sources.ai_aggregator_{{ target_id }}_metrics]
 type = "prometheus_scrape"
 endpoints = ["{{ target.endpoint }}"]
-scrape_interval_secs = {{ vector_scrape_interval | default('15') | replace('s', '') | int }}
+scrape_interval_secs = {{ base_scrape_interval_secs }}
 
 [transforms.ai_aggregator_{{ target_id }}_labels]
 type = "remap"
@@ -190,7 +191,7 @@ source = '''
 [sources.postgres_metrics]
 type = "prometheus_scrape"
 endpoints = ["http://127.0.0.1:{{ postgres_exporter_port | default('9187') }}/metrics"]
-scrape_interval_secs = {{ vector_scrape_interval | default('15') | replace('s', '') | int }}
+scrape_interval_secs = {{ base_scrape_interval_secs }}
 
 [transforms.add_postgres_labels]
 type = "remap"
@@ -578,7 +579,7 @@ verify_hostname = {{ 'true' if xconnect_vector_policy.get('tls_verify', vector_t
 enabled = false
 [sinks.prometheus_remote.batch]
 max_events = {{ xconnect_vector_policy.get('prometheus_batch_max_events', vector_batch_max_events | default('250')) | int }}
-timeout_secs = {{ vector_batch_timeout | default('5') }}
+timeout_secs = {{ xconnect_vector_policy.get('sink_batch_timeout_secs', vector_batch_timeout | default(60)) | int }}
 [sinks.prometheus_remote.request]
 retry_initial_backoff_secs = 2
 retry_max_duration_secs = 3600
@@ -586,7 +587,7 @@ rate_limit_duration_secs = 1
 rate_limit_num = 10
 [sinks.prometheus_remote.buffer]
 type = "memory"
-max_events = {{ xconnect_vector_policy.get('prometheus_buffer_max_events', vector_buffer_max_events | default('500')) | int }}
+max_events = {{ xconnect_vector_policy.get('prometheus_buffer_max_events', vector_buffer_max_events | default('250')) | int }}
 
 
 # ==========================================
@@ -724,7 +725,7 @@ encoding.codec = "json"
 framing.method = "newline_delimited"
 [sinks.victorialogs.batch]
 max_bytes = {{ xconnect_vector_policy.get('sink_batch_max_bytes', 1048576) | int }}
-timeout_secs = {{ xconnect_vector_policy.get('sink_batch_timeout_secs', 5) | int }}
+timeout_secs = {{ xconnect_vector_policy.get('sink_batch_timeout_secs', 60) | int }}
 [sinks.victorialogs.request]
 retry_initial_backoff_secs = 2
 retry_max_duration_secs = 3600

@@ -4,16 +4,16 @@ vector_config_dir: "/etc/vector"
 vector_user: "vector"
 vector_group: "vector"
 
-vector_scrape_interval: "15s"
+vector_scrape_interval: "60s"
 # Internal constraints
-vector_batch_timeout: 5
+vector_batch_timeout: 60
 vector_batch_max_events: 250
-vector_buffer_max_events: 500
+vector_buffer_max_events: 250
 
 # systemd 内存上限(由 vector.service.d/override.conf 消费)。必须与 GitOps 治理值
 # topology/{prod,uat}/selfhost/xconnect-regional-pool*.yaml 的
 # node_maintenance.vector 对齐; 治理值优先, 这里只是未解析到治理配置时的安全默认。
-vector_memory_high: "72M"
+vector_memory_high: "64M"
 vector_memory_max: "128M"
 vector_cpu_quota: "80%"
 
