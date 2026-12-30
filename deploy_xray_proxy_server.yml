@@ -83,8 +83,9 @@
     agent_tls_cert_name: >-
       {{ lookup('ansible.builtin.env', 'AGENT_TLS_CERT_NAME')
          | default(agent_id, true) }}
-    agent_tls_cert_path: /etc/caddy/tls/agent-proxy.crt
-    agent_tls_key_path: /etc/caddy/tls/agent-proxy.key
+    agent_tls_dir: "{{ (((xconnect_local_topology | default({})).get('spec', {})).get('node_maintenance', {})).get('tls', {}).get('xray_dir', '/etc/caddy/tls') }}"
+    agent_tls_cert_path: "{{ agent_tls_dir }}/agent-proxy.crt"
+    agent_tls_key_path: "{{ agent_tls_dir }}/agent-proxy.key"
     agent_tls_source_cert_path: "{{ agent_tls_cert_path }}"
     agent_tls_source_key_path: "{{ agent_tls_key_path }}"
     agent_controller_url: >-
@@ -473,35 +474,35 @@
       no_log: true
       when: agent_proxy_vault_tls_response is defined
 
-    - name: Ensure the Caddy service group exists before installing its certificate
+    - name: Ensure the certificate service group exists before installing its certificate
       ansible.builtin.group:
-        name: caddy
+        name: "{{ 'xray' if agent_tls_dir == '/etc/xconnect/tls' else 'caddy' }}"
         system: true
         state: present
       when: agent_proxy_vault_tls_response is defined
 
-    - name: Create Caddy TLS directory for the Vault certificate
+    - name: Create the TLS directory for the Vault certificate
       ansible.builtin.file:
-        path: /etc/caddy/tls
+        path: "{{ agent_tls_dir }}"
         state: directory
         owner: root
-        group: caddy
+        group: "{{ 'xray' if agent_tls_dir == '/etc/xconnect/tls' else 'caddy' }}"
         mode: "0750"
       when: agent_proxy_vault_tls_response is defined
 
-    - name: Install the Vault certificate and key for Caddy and Xray
+    - name: Install the Vault certificate and key for the edge
       ansible.builtin.copy:
         content: "{{ item.content | b64decode }}"
         dest: "{{ item.dest }}"
         owner: root
-        group: caddy
+        group: "{{ 'xray' if agent_tls_dir == '/etc/xconnect/tls' else 'caddy' }}"
         mode: "{{ item.mode }}"
       loop:
         - content: "{{ agent_proxy_vault_tls_response.json.data.data.tls_fullchain_pem_b64 }}"
-          dest: /etc/caddy/tls/agent-proxy.crt
+          dest: "{{ agent_tls_cert_path }}"
           mode: "0644"
         - content: "{{ agent_proxy_vault_tls_response.json.data.data.tls_key_pem_b64 }}"
-          dest: /etc/caddy/tls/agent-proxy.key
+          dest: "{{ agent_tls_key_path }}"
           mode: "0640"
       no_log: true
       when: agent_proxy_vault_tls_response is defined
@@ -694,8 +695,6 @@
         xconnect_proxy_ingress_fragment_enabled: "{{ agent_proxy_operation == 'deploy' and agent_proxy_effective_engine == 'caddy' }}"
         agent_tls_source_cert_path: "{{ agent_domain_tls_dir }}/current/fullchain.pem"
         agent_tls_source_key_path: "{{ agent_domain_tls_dir }}/current/key.pem"
-        agent_tls_cert_path: /etc/caddy/tls/agent-proxy.crt
-        agent_tls_key_path: /etc/caddy/tls/agent-proxy.key
     - role: roles/vhosts/xconnect-edge-agent
       when:
         - agent_proxy_operation in ['deploy', 'upgrade', 'print-arch']
