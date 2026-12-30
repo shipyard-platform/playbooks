@@ -7,3 +7,4 @@
   ansible.builtin.systemd:
     name: blackbox
     state: restarted
+  when: blackbox_service_enabled | bool
