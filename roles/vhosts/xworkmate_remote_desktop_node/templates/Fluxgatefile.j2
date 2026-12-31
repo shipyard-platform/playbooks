@@ -7,7 +7,7 @@
     }
 }
 
-{{ xworkmate_rd_domain }} {
+{{ ([xworkmate_rd_domain] + (xworkmate_rd_domain_aliases | default([]))) | reject('equalto', '') | unique | join(' ') }} {
     tls {{ xworkmate_rd_fluxgate_tls_cert }} {{ xworkmate_rd_fluxgate_tls_key }}
 
     @health path /healthz

@@ -1,6 +1,6 @@
 ---
 # Initial / operator-driven convergence for the single-node xworkmate-remote-desktop stack:
-#   Fluxgate v0.2.2 (edge :80/:443 + Certbot HTTP-01 hooks)
+#   Fluxgate v0.2.3 (edge :80/:443 + Certbot HTTP-01 hooks)
 #   xworkmate-bridge (127.0.0.1:8787)
 #   xworkmate-xvfb (:1 1280x720x24 + openbox)
 #   xworkmate-remote-desktop (127.0.0.1:8090)

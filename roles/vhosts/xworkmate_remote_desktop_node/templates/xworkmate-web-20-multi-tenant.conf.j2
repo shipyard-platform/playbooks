@@ -1,0 +1,8 @@
+[Unit]
+After=xworkmate-juicefs.service litellm-rs.service
+Wants=xworkmate-juicefs.service litellm-rs.service
+
+[Service]
+Environment="XWORKMATE_RUNTIME_EDITION={{ xworkmate_rd_web_runtime_edition }}"
+Environment="XWORKMATE_WORKSPACES_ROOT={{ xworkmate_rd_workspaces_root }}"
+EnvironmentFile=-{{ xworkmate_rd_web_demo_llm_env_file }}

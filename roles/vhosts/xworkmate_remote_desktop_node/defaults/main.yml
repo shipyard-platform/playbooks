@@ -1,10 +1,13 @@
 ---
 # Required host-specific inputs — NEVER hardcode cloud IPs, instance IDs, or secrets here.
+# Canonical production domain: xworkmate-cloud.svc.plus
 xworkmate_rd_domain: ""
+xworkmate_rd_domain_aliases:
+  - "xworkmate-remote-desktop.svc.plus"
 xworkmate_rd_nat1to1_ip: ""
 xworkmate_rd_accounts_url: "https://accounts.svc.plus"
 xworkmate_rd_login_url: "https://xworkmate.svc.plus/login?redirect=%2Fai-workspace"
-xworkmate_rd_bridge_allowed_origins: "https://xworkmate-remote-desktop.svc.plus,https://xworkmate.svc.plus,https://console.svc.plus"
+xworkmate_rd_bridge_allowed_origins: "https://xworkmate-cloud.svc.plus,https://xworkmate-remote-desktop.svc.plus,https://xworkmate.svc.plus,https://console.svc.plus"
 xworkmate_rd_bridge_dsh_harness_url: "http://127.0.0.1:3000"
 
 # Control flags (pull_xworkmate_remote_desktop.yml disables package/binary downloads by default)
@@ -14,12 +17,12 @@ xworkmate_rd_manage_certbot_hooks: true
 xworkmate_rd_pull_enabled: true
 xworkmate_rd_apt_lock_timeout: 300
 
-# Fluxgate v0.2.2 edge proxy
+# Fluxgate v0.2.3 edge proxy
 xworkmate_rd_fluxgate_repo: "shipyard-platform/fluxgate"
-xworkmate_rd_fluxgate_version: "v0.2.2"
+xworkmate_rd_fluxgate_version: "v0.2.3"
 xworkmate_rd_fluxgate_asset: "fluxgate-linux-amd64"
 xworkmate_rd_fluxgate_download_url: "https://github.com/{{ xworkmate_rd_fluxgate_repo }}/releases/download/{{ xworkmate_rd_fluxgate_version }}/{{ xworkmate_rd_fluxgate_asset }}"
-xworkmate_rd_fluxgate_sha256: "sha256:057201b459247e314373ec0cabc4412780742858ee7a67fb4a55ae843f66d458"
+xworkmate_rd_fluxgate_sha256: "sha256:94ed71ed5ef4111a6fd1044e4ce5c0d937505b19ceab495861cd24b824b07869"
 xworkmate_rd_fluxgate_binary: "/usr/local/bin/fluxgate"
 xworkmate_rd_fluxgate_config_dir: "/etc/fluxgate"
 xworkmate_rd_fluxgate_config_file: "{{ xworkmate_rd_fluxgate_config_dir }}/Fluxgatefile"
@@ -112,6 +115,12 @@ xworkmate_rd_web_canary_header_name: "X-XWorkmate-Cohort"
 xworkmate_rd_web_canary_header_value: "canary"
 xworkmate_rd_workspaces_root: "/mnt/xworkmate"
 xworkmate_rd_llm_gateway_url: "http://127.0.0.1:4000"
+# Optional non-secret systemd drop-ins for xworkmate-web.service.d/
+xworkmate_rd_web_manage_dropins: false
+xworkmate_rd_web_sso_enabled: "true"
+xworkmate_rd_web_sso_login_url: "https://xworkmate.svc.plus/login"
+xworkmate_rd_web_demo_llm_env_file: "/etc/xworkmate/web-demo-llm.env"
+xworkmate_rd_web_cloud_admin_emails: "admin@svc.plus"
 
 # JuiceFS distributed POSIX mount backed by Cloudflare R2 (RAM tmpfs cache only)
 xworkmate_rd_juicefs_enabled: true

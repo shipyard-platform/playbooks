@@ -11,7 +11,7 @@
       Do not hardcode cloud IPs or production domains in role defaults.
   tags: [always]
 
-- name: Configure Fluxgate v0.2.2 edge proxy and Certbot renewal hooks
+- name: "Configure Fluxgate {{ xworkmate_rd_fluxgate_version }} edge proxy and Certbot renewal hooks"
   ansible.builtin.import_tasks: fluxgate_edge.yml
   tags: [fluxgate, install, configure]
 

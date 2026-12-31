@@ -47,6 +47,34 @@
     - Reload systemd daemon
     - Restart xworkmate-web
 
+- name: Ensure xworkmate-web systemd drop-in directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/system/xworkmate-web.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: xworkmate_rd_web_manage_dropins | default(false) | bool
+
+- name: Install optional non-secret xworkmate-web systemd drop-ins
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "/etc/systemd/system/xworkmate-web.service.d/{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - src: xworkmate-web-10-reverse-sso.conf.j2
+      dest: 10-reverse-sso.conf
+    - src: xworkmate-web-20-multi-tenant.conf.j2
+      dest: 20-multi-tenant.conf
+    - src: xworkmate-web-admin-rbac.conf.j2
+      dest: admin-rbac.conf
+  when: xworkmate_rd_web_manage_dropins | default(false) | bool
+  notify:
+    - Reload systemd daemon
+    - Restart xworkmate-web
+
 - name: Enable and start xworkmate-web service
   ansible.builtin.systemd_service:
     name: xworkmate-web.service
