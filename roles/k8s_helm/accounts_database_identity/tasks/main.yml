@@ -16,6 +16,7 @@
       - accounts_db_identity_deliver_vault is boolean
       - accounts_db_identity_revoke_public_temp is boolean
       - accounts_db_identity_create_auditor_if_missing is boolean
+      - accounts_db_identity_rotate_auditor_password is boolean
       - accounts_db_identity_vault_apply is boolean
       - accounts_db_identity_vault_overwrite is boolean
     fail_msg: >-
@@ -154,7 +155,7 @@
           },
           'secret_variables': {
             'runtime_password': accounts_db_identity_runtime_password,
-            'auditor_password': accounts_db_identity_auditor_password
+            'auditor_password': accounts_db_identity_auditor_password if (accounts_db_identity_create_auditor_if_missing or accounts_db_identity_rotate_auditor_password) else ''
           }
         } | to_json
       }}

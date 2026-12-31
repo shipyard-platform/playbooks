@@ -77,6 +77,8 @@ class AccountsDatabaseIdentityLayoutAndDefaultsTest(unittest.TestCase):
             "accounts_db_identity_apply_grants: false",
             "accounts_db_identity_run_verify: false",
             "accounts_db_identity_deliver_vault: false",
+            "accounts_db_identity_create_auditor_if_missing: false",
+            "accounts_db_identity_rotate_auditor_password: false",
             "accounts_db_identity_vault_apply: false",
             "accounts_db_identity_vault_overwrite: false",
             'accounts_db_identity_system_identifier: ""',
@@ -101,6 +103,10 @@ class AccountsDatabaseIdentityLayoutAndDefaultsTest(unittest.TestCase):
         self.assertEqual(5, len(command_blocks))
         for block in command_blocks:
             self.assertIn("no_log: true", block, f"command task must set no_log: true:\n{block[:200]}")
+        self.assertIn(
+            "accounts_db_identity_create_auditor_if_missing or accounts_db_identity_rotate_auditor_password",
+            text,
+        )
 
 
 class AccountsDatabaseGrantMatrixContractTest(unittest.TestCase):
@@ -191,6 +197,9 @@ class AccountsDatabaseGrantMatrixContractTest(unittest.TestCase):
     def test_reconcile_and_preflight_security_guards(self):
         preflight = (FILES_DIR / "preflight.sql").read_text(encoding="utf-8")
         self.assertIn("BEGIN READ ONLY;", preflight)
+        self.assertIn("pg_default_acl", preflight)
+        self.assertIn("m.inherit_option", preflight)
+        self.assertIn("m.set_option", preflight)
 
         reconcile = (FILES_DIR / "reconcile-identities.sql").read_text(encoding="utf-8")
         for required_snippet in (
@@ -198,7 +207,11 @@ class AccountsDatabaseGrantMatrixContractTest(unittest.TestCase):
             "public.schema_migrations",
             "SET LOCAL log_statement = ''none''",
             "NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT",
+            "REVOKE pg_read_all_stats, pg_read_all_settings, pg_stat_scan_tables FROM %I",
+            "REVOKE pg_monitor FROM %I",
             "GRANT pg_monitor TO %I WITH INHERIT TRUE, SET FALSE",
+            "AND m.set_option",
+            "has_function_privilege(auditor_role, 'public.expire_account_monthly_usage_reset(uuid, boolean)', 'EXECUTE')",
             "REVOKE CREATE ON SCHEMA public FROM PUBLIC",
             "REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC",
             "default_transaction_read_only = on",
@@ -232,6 +245,30 @@ class RunSqlHelperTest(unittest.TestCase):
         self.assertNotIn("PGPASSWORD", env)
         self.assertIn("\\set runtime_password_b64 '", stdin_payload)
         self.assertNotIn(secret, stdin_payload)
+
+    def test_strips_ambient_password_env_vars_from_child_env(self):
+        import os
+        old_rt = os.environ.get("ACCOUNTS_DB_RUNTIME_PASSWORD")
+        old_au = os.environ.get("ACCOUNTS_DB_AUDITOR_PASSWORD")
+        os.environ["ACCOUNTS_DB_RUNTIME_PASSWORD"] = "ambient-rt-secret-123456"
+        os.environ["ACCOUNTS_DB_AUDITOR_PASSWORD"] = "ambient-au-secret-123456"
+        try:
+            _argv, _stdin, env = run_sql.build_command_and_stdin({
+                "script": "reconcile-identities.sql",
+                "database": "account",
+                "variables": {"runtime_role": "accounts_runtime"},
+            })
+            self.assertNotIn("ACCOUNTS_DB_RUNTIME_PASSWORD", env)
+            self.assertNotIn("ACCOUNTS_DB_AUDITOR_PASSWORD", env)
+        finally:
+            if old_rt is None:
+                os.environ.pop("ACCOUNTS_DB_RUNTIME_PASSWORD", None)
+            else:
+                os.environ["ACCOUNTS_DB_RUNTIME_PASSWORD"] = old_rt
+            if old_au is None:
+                os.environ.pop("ACCOUNTS_DB_AUDITOR_PASSWORD", None)
+            else:
+                os.environ["ACCOUNTS_DB_AUDITOR_PASSWORD"] = old_au
 
     def test_redact_masks_raw_and_b64_secrets(self):
         secret = "VerySensitiveSecret!9999"

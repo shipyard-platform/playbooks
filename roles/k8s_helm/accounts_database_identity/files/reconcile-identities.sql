@@ -234,7 +234,10 @@ BEGIN
     EXECUTE format('ALTER ROLE %I SET statement_timeout = %L', auditor_role, '5s');
     EXECUTE format('ALTER ROLE %I SET lock_timeout = %L', auditor_role, '1s');
 
-    -- Authorized monitoring views without allowing SET ROLE pg_monitor.
+    -- Authorized monitoring views without allowing SET ROLE (strip any pre-existing direct
+    -- memberships or SET TRUE grants before re-granting pg_monitor with INHERIT TRUE, SET FALSE).
+    EXECUTE format('REVOKE pg_read_all_stats, pg_read_all_settings, pg_stat_scan_tables FROM %I', auditor_role);
+    EXECUTE format('REVOKE pg_monitor FROM %I', auditor_role);
     EXECUTE format('GRANT pg_monitor TO %I WITH INHERIT TRUE, SET FALSE', auditor_role);
 
     -- 6. PUBLIC hardening (preserving USAGE on public and CONNECT on database for existing roles).
@@ -319,6 +322,21 @@ BEGIN
      LIMIT 1;
     IF secdef_fn IS NOT NULL THEN
         RAISE EXCEPTION 'auditor role % can execute SECURITY DEFINER routine %', auditor_role, secdef_fn;
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM pg_auth_members m
+        JOIN pg_roles a ON a.oid = m.member
+        WHERE a.rolname = auditor_role
+          AND m.set_option
+    ) THEN
+        RAISE EXCEPTION 'auditor role % must not hold SET ROLE option on any membership', auditor_role;
+    END IF;
+
+    IF to_regprocedure('public.expire_account_monthly_usage_reset(uuid, boolean)') IS NOT NULL
+       AND has_function_privilege(auditor_role, 'public.expire_account_monthly_usage_reset(uuid, boolean)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'auditor role % must not hold EXECUTE on public.expire_account_monthly_usage_reset(uuid, boolean)', auditor_role;
     END IF;
 
     IF EXISTS (

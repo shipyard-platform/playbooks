@@ -74,6 +74,28 @@ WHERE nspname !~ '^pg_' AND nspname <> 'information_schema'
   AND has_schema_privilege(:'auditor_role', oid, 'CREATE')
 ORDER BY 1;
 
+SELECT r.rolname AS member_role,
+       g.rolname AS granted_role,
+       m.inherit_option,
+       m.set_option,
+       m.admin_option,
+       pg_get_userbyid(m.grantor) AS grantor
+FROM pg_auth_members m
+JOIN pg_roles r ON r.oid = m.member
+JOIN pg_roles g ON g.oid = m.roleid
+WHERE r.rolname IN (:'runtime_role', :'auditor_role')
+ORDER BY r.rolname, g.rolname;
+
+SELECT pg_get_userbyid(d.defaclrole) AS defacl_owner,
+       COALESCE(n.nspname, '<global>') AS schema_name,
+       d.defaclobjtype AS object_type,
+       d.defaclacl::text AS default_acl
+FROM pg_default_acl d
+LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace
+WHERE d.defaclnamespace = 0
+   OR (n.nspname !~ '^pg_' AND n.nspname <> 'information_schema')
+ORDER BY 1, 2, 3;
+
 SELECT n.nspname AS schema_name, p.proname AS routine_name, p.oid
 FROM pg_proc p
 JOIN pg_namespace n ON n.oid = p.pronamespace

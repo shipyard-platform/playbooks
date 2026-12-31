@@ -76,6 +76,9 @@ def build_command_and_stdin(req):
         psql_args.extend(["-v", f"{key}={variables[key]}"])
 
     env = dict(os.environ)
+    # Strip ambient SQL password env vars so stdin-only secret_variables is the sole authority.
+    env.pop("ACCOUNTS_DB_RUNTIME_PASSWORD", None)
+    env.pop("ACCOUNTS_DB_AUDITOR_PASSWORD", None)
     env["PGCONNECT_TIMEOUT"] = str(int(req.get("connect_timeout", 10)))
 
     if transport == "psql":

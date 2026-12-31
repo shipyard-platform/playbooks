@@ -51,6 +51,7 @@ accounts_db_identity_runtime_role: "accounts_runtime"
 accounts_db_identity_auditor_role: "auditor"
 accounts_db_identity_revoke_public_temp: true
 accounts_db_identity_create_auditor_if_missing: false
+accounts_db_identity_rotate_auditor_password: false
 
 # Credentials must be provided at runtime (env / Vault) and never defaulted
 accounts_db_identity_runtime_password: ""
