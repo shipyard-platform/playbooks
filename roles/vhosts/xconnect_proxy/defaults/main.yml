@@ -21,8 +21,8 @@ xconnect_proxy_exporter_enabled: false
 agent_proxy_domains: "{{ [xconnect_proxy_domain] if xconnect_proxy_domain else [] }}"
 agent_proxy_caddy_config_dir: "{{ caddy_config_dir | default('/etc/caddy', true) }}"
 agent_proxy_caddy_conf_dir: "{{ xconnect_ingress_conf_d_dir | default(agent_proxy_caddy_config_dir ~ '/conf.d', true) }}"
-agent_tls_cert_path: "{{ xconnect_proxy_ingress_tls_cert_path | default((xconnect_ingress_tls_dir | default('/etc/caddy/tls', true)) ~ '/agent-proxy.crt', true) }}"
-agent_tls_key_path: "{{ xconnect_proxy_ingress_tls_key_path | default((xconnect_ingress_tls_dir | default('/etc/caddy/tls', true)) ~ '/agent-proxy.key', true) }}"
+agent_tls_cert_path: "{{ xconnect_proxy_ingress_tls_cert_path | default((xconnect_ingress_tls_dir | default('/etc/xconnect/tls', true)) ~ '/agent-proxy.crt', true) }}"
+agent_tls_key_path: "{{ xconnect_proxy_ingress_tls_key_path | default((xconnect_ingress_tls_dir | default('/etc/xconnect/tls', true)) ~ '/agent-proxy.key', true) }}"
 agent_proxy_caddy_metrics_enabled: true
 tky_proxy_disable_legacy_xconnect_gateway: false
 xconnect_gateway_caddy_enabled: false

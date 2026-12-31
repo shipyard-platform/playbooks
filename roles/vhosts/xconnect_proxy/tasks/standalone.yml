@@ -28,11 +28,11 @@
 - name: Select standalone certificate paths
   ansible.builtin.set_fact:
     agent_tls_cert_path: >-
-      {{ '/etc/caddy/tls/agent-proxy.crt' if vault_agent_tls_enabled | bool else
+      {{ '/etc/xconnect/tls/agent-proxy.crt' if vault_agent_tls_enabled | bool else
          '/var/lib/caddy/.local/share/caddy/certificates/acme-v02.api.letsencrypt.org-directory/'
          ~ agent_proxy_primary_domains[0] ~ '/' ~ agent_proxy_primary_domains[0] ~ '.crt' }}
     agent_tls_key_path: >-
-      {{ '/etc/caddy/tls/agent-proxy.key' if vault_agent_tls_enabled | bool else
+      {{ '/etc/xconnect/tls/agent-proxy.key' if vault_agent_tls_enabled | bool else
          '/var/lib/caddy/.local/share/caddy/certificates/acme-v02.api.letsencrypt.org-directory/'
          ~ agent_proxy_primary_domains[0] ~ '/' ~ agent_proxy_primary_domains[0] ~ '.key' }}
 
