@@ -1,5 +1,8 @@
 \set ON_ERROR_STOP on
--- Staging fragment. Requires a separately provisioned, dedicated login.
+-- Idempotent RLS permissions fragment for the 12 existing Accounts RLS tables.
+-- Requires a separately provisioned, dedicated login without schema CREATE.
+-- Full runtime grant reconciliation (including non-RLS tables, sequences, and
+-- routines) is performed by runtime-grants.sql.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '30s';
@@ -11,16 +14,18 @@ DECLARE
     entry record;
     operation text;
     predicate text;
+    policy_name text;
+    pol_rec record;
 BEGIN
     IF NOT EXISTS (
         SELECT 1 FROM pg_roles r
         WHERE r.rolname = runtime_role AND r.rolcanlogin AND NOT r.rolsuper
           AND NOT r.rolcreatedb AND NOT r.rolcreaterole AND NOT r.rolreplication
-          AND NOT r.rolbypassrls AND r.rolname <> current_user
+          AND NOT r.rolbypassrls AND NOT r.rolinherit AND r.rolname <> current_user
           AND NOT EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member = r.oid)
           AND NOT has_schema_privilege(r.oid, 'public', 'CREATE')
     ) THEN
-        RAISE EXCEPTION 'expected independent Accounts login without schema CREATE';
+        RAISE EXCEPTION 'expected independent NOINHERIT Accounts login without schema CREATE';
     END IF;
 
     FOR entry IN SELECT * FROM (VALUES
@@ -51,10 +56,25 @@ BEGIN
                 WHEN 'INSERT' THEN 'WITH CHECK (true)'
                 WHEN 'UPDATE' THEN 'USING (true) WITH CHECK (true)'
             END;
+            policy_name := 'accounts_runtime_' || lower(operation);
             EXECUTE format('GRANT %s ON public.%I TO %I', operation, entry.table_name, runtime_role);
-            EXECUTE format('CREATE POLICY %I ON public.%I FOR %s TO %I %s',
-                           'accounts_runtime_' || lower(operation), entry.table_name,
-                           operation, runtime_role, predicate);
+
+            SELECT permissive, cmd, roles
+              INTO pol_rec
+              FROM pg_policies
+             WHERE schemaname = 'public'
+               AND tablename = entry.table_name
+               AND policyname = policy_name;
+
+            IF NOT FOUND THEN
+                EXECUTE format('CREATE POLICY %I ON public.%I FOR %s TO %I %s',
+                               policy_name, entry.table_name,
+                               operation, runtime_role, predicate);
+            ELSIF pol_rec.permissive <> 'PERMISSIVE'
+               OR pol_rec.cmd <> operation
+               OR pol_rec.roles <> ARRAY[runtime_role]::name[] THEN
+                RAISE EXCEPTION 'existing RLS policy % on public.% drifted', policy_name, entry.table_name;
+            END IF;
         END LOOP;
     END LOOP;
 END

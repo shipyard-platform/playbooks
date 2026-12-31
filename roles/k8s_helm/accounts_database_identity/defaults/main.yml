@@ -1,0 +1,69 @@
+---
+# Fail-closed defaults for roles/k8s_helm/accounts_database_identity.
+# Do NOT hardcode production cluster names, hostnames, database OIDs,
+# system identifiers, Vault paths, or credentials here.
+
+# Execution stages (read-only preflight enabled by default; mutations opt-in)
+accounts_db_identity_run_preflight: true
+accounts_db_identity_apply_reconcile: false
+accounts_db_identity_apply_grants: false
+accounts_db_identity_run_verify: false
+accounts_db_identity_deliver_vault: false
+
+# Explicit mutation confirmation gates
+# Database mutations require: APPLY-ACCOUNTS-DB-IDENTITY-<ENVIRONMENT>
+# Vault writes require:       APPLY-ACCOUNTS-DB-VAULT-<ENVIRONMENT>
+accounts_db_identity_confirm: ""
+accounts_db_identity_vault_apply: false
+accounts_db_identity_vault_confirm: ""
+accounts_db_identity_vault_overwrite: false
+
+# Admin SQL execution transport: "psql" (direct TCP) or "kubectl_exec"
+accounts_db_identity_admin_transport: "psql"
+accounts_db_identity_psql_bin: "psql"
+accounts_db_identity_kubectl_bin: "kubectl"
+accounts_db_identity_kubeconfig: ""
+accounts_db_identity_kubectl_namespace: ""
+accounts_db_identity_kubectl_pod: ""
+accounts_db_identity_kubectl_container: ""
+
+# Target database identity bindings (required for mutating stages)
+accounts_db_identity_environment: ""
+accounts_db_identity_database: "account"
+accounts_db_identity_system_identifier: ""
+accounts_db_identity_database_oid: ""
+accounts_db_identity_expected_migration_version: ""
+
+# Admin connection parameters (used when admin_transport == "psql")
+accounts_db_identity_admin_host: "127.0.0.1"
+accounts_db_identity_admin_port: 5432
+accounts_db_identity_admin_user: "postgres"
+accounts_db_identity_admin_sslmode: "prefer"
+accounts_db_identity_admin_password: ""
+
+# Real-login TCP verification endpoint
+accounts_db_identity_verify_host: "{{ accounts_db_identity_admin_host }}"
+accounts_db_identity_verify_port: "{{ accounts_db_identity_admin_port }}"
+accounts_db_identity_verify_sslmode: "{{ accounts_db_identity_admin_sslmode }}"
+
+# Dedicated Accounts runtime and auditor login identifiers
+accounts_db_identity_runtime_role: "accounts_runtime"
+accounts_db_identity_auditor_role: "auditor"
+accounts_db_identity_revoke_public_temp: true
+accounts_db_identity_create_auditor_if_missing: false
+
+# Credentials must be provided at runtime (env / Vault) and never defaulted
+accounts_db_identity_runtime_password: ""
+accounts_db_identity_auditor_password: ""
+
+# Controlled Vault KV v2 delivery (dedicated service path only)
+accounts_db_identity_vault_address: ""
+accounts_db_identity_vault_token: ""
+accounts_db_identity_vault_mount: "kv"
+accounts_db_identity_vault_path: ""
+accounts_db_identity_dsn_host: ""
+accounts_db_identity_dsn_port: 5432
+accounts_db_identity_dsn_sslmode: "require"
+
+# Optional path for saving a redacted JSON receipt (mode 0600)
+accounts_db_identity_receipt_path: ""

@@ -1,9 +1,49 @@
 \set ON_ERROR_STOP on
+\if :{?runtime_role}
+\else
+\set runtime_role 'accounts_runtime'
+\endif
 BEGIN READ ONLY;
 SET LOCAL statement_timeout = '5s';
 SET LOCAL lock_timeout = '1s';
 
--- Emit object and privilege metadata only. Do not read business rows or query text.
+-- Emit object, identity, and privilege metadata only. Do not read business rows or query text.
+SELECT s.system_identifier::text AS system_identifier,
+       d.oid::text AS database_oid,
+       d.datname AS database_name,
+       current_setting('server_version') AS server_version,
+       has_database_privilege('public', d.oid, 'TEMP') AS public_has_db_temp,
+       has_schema_privilege('public', 'public', 'CREATE') AS public_has_schema_create
+FROM pg_control_system() s
+CROSS JOIN pg_database d
+WHERE d.datname = current_database();
+
+SELECT version, dirty
+FROM public.schema_migrations
+ORDER BY version;
+
+SELECT r.rolname,
+       r.rolcanlogin,
+       r.rolsuper,
+       r.rolcreatedb,
+       r.rolcreaterole,
+       r.rolreplication,
+       r.rolbypassrls,
+       r.rolinherit,
+       COALESCE(
+           ARRAY(
+               SELECT g.rolname
+               FROM pg_auth_members m
+               JOIN pg_roles g ON g.oid = m.roleid
+               WHERE m.member = r.oid
+               ORDER BY g.rolname
+           ),
+           ARRAY[]::text[]
+       ) AS member_of
+FROM pg_roles r
+WHERE r.rolname IN (:'runtime_role', :'auditor_role')
+ORDER BY r.rolname;
+
 SELECT n.nspname AS schema_name, c.relname AS relation_name,
        c.relrowsecurity AS rls_enabled, c.relforcerowsecurity AS rls_forced,
        pg_get_userbyid(c.relowner) AS owner

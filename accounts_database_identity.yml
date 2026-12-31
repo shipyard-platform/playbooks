@@ -1,0 +1,20 @@
+---
+# Generic entrypoint for Accounts PostgreSQL three-role identity isolation,
+# minimal-privilege grant reconciliation, real-login verification, and
+# controlled Vault KV v2 CAS credential delivery.
+#
+# Defaults are fail-closed (read-only preflight only). Mutating stages require
+# explicit stage flags, verified target DB identity bindings, and confirmation
+# tokens. Pass secrets via runtime environment variables (never in inventory
+# or repository files).
+- name: Reconcile and verify Accounts PostgreSQL database identities
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    accounts_db_identity_admin_password: "{{ lookup('ansible.builtin.env', 'ACCOUNTS_DB_ADMIN_PASSWORD') }}"
+    accounts_db_identity_runtime_password: "{{ lookup('ansible.builtin.env', 'ACCOUNTS_DB_RUNTIME_PASSWORD') }}"
+    accounts_db_identity_auditor_password: "{{ lookup('ansible.builtin.env', 'ACCOUNTS_DB_AUDITOR_PASSWORD') }}"
+    accounts_db_identity_vault_token: "{{ lookup('ansible.builtin.env', 'VAULT_TOKEN') }}"
+  roles:
+    - role: k8s_helm/accounts_database_identity
