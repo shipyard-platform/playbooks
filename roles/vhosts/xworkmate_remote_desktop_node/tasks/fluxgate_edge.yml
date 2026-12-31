@@ -12,7 +12,7 @@
     - path: "{{ xworkmate_rd_fluxgate_tls_dir }}"
       mode: "0755"
 
-- name: Download pinned Fluxgate v0.2.2 binary
+- name: "Download pinned Fluxgate {{ xworkmate_rd_fluxgate_version }} binary"
   ansible.builtin.get_url:
     url: "{{ xworkmate_rd_fluxgate_download_url }}"
     dest: "{{ xworkmate_rd_fluxgate_binary }}"

@@ -15,6 +15,7 @@
   gather_facts: true
   vars:
     xworkmate_rd_domain: "{{ lookup('ansible.builtin.env', 'XWORKMATE_RD_DOMAIN') | default('', true) }}"
+    xworkmate_rd_domain_aliases: "{{ (lookup('ansible.builtin.env', 'XWORKMATE_RD_DOMAIN_ALIASES') | default('xworkmate-remote-desktop.svc.plus', true)).split(',') | map('trim') | reject('equalto', '') | list }}"
     xworkmate_rd_nat1to1_ip: "{{ lookup('ansible.builtin.env', 'XWORKMATE_RD_NAT1TO1_IP') | default('', true) }}"
     xworkmate_rd_accounts_url: "{{ lookup('ansible.builtin.env', 'XWORKMATE_RD_ACCOUNTS_URL') | default('https://accounts.svc.plus', true) }}"
     xworkmate_rd_bridge_allowed_origins: "{{ lookup('ansible.builtin.env', 'XWORKMATE_RD_BRIDGE_ALLOWED_ORIGINS') | default('', true) }}"

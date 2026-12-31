@@ -32,16 +32,33 @@
     group: root
     mode: "0755"
 
-- name: Write non-sensitive pull configuration env file
-  ansible.builtin.copy:
-    dest: "{{ xworkmate_rd_pull_env_file }}"
+- name: Ensure pull configuration env parent directory exists
+  ansible.builtin.file:
+    path: "{{ xworkmate_rd_pull_env_file | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Upsert non-sensitive pull configuration keys without clobbering extra keys
+  ansible.builtin.lineinfile:
+    path: "{{ xworkmate_rd_pull_env_file }}"
+    create: true
     owner: root
     group: root
     mode: "0644"
-    content: |
-      XWORKMATE_RD_DOMAIN={{ xworkmate_rd_domain }}
-      XWORKMATE_RD_NAT1TO1_IP={{ xworkmate_rd_nat1to1_ip }}
-      XWORKMATE_RD_ACCOUNTS_URL={{ xworkmate_rd_accounts_url }}
+    regexp: "^{{ item.key }}="
+    line: "{{ item.key }}={{ item.value }}"
+  loop:
+    - key: XWORKMATE_RD_DOMAIN
+      value: "{{ xworkmate_rd_domain }}"
+    - key: XWORKMATE_RD_NAT1TO1_IP
+      value: "{{ xworkmate_rd_nat1to1_ip }}"
+    - key: XWORKMATE_RD_ACCOUNTS_URL
+      value: "{{ xworkmate_rd_accounts_url }}"
+    - key: XWORKMATE_RD_DOMAIN_ALIASES
+      value: "{{ (xworkmate_rd_domain_aliases | default([])) | join(',') }}"
+  when: item.value | string | length > 0
 
 - name: Install ansible-pull-xworkmate-remote-desktop systemd service
   ansible.builtin.template:
