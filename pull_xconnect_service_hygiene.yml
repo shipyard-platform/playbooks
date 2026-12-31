@@ -1,0 +1,44 @@
+---
+- name: Enforce declared XConnect service and package hygiene
+  hosts: localhost
+  connection: local
+  become: true
+  gather_facts: false
+  vars:
+    gitops_dir: "{{ lookup('ansible.builtin.env', 'GITOPS_CHECKOUT_DIR') | default('/var/lib/ansible-pull/gitops', true) }}"
+    deploy_env: "{{ lookup('ansible.builtin.env', 'DEPLOY_ENV') | default('prod', true) }}"
+  tasks:
+    - name: Detect the XConnect proxy
+      ansible.builtin.stat:
+        path: /etc/systemd/system/xconnect-proxy-xray.service
+      register: hygiene_proxy
+
+    - name: Find the node maintenance declaration
+      ansible.builtin.set_fact:
+        hygiene_policy_files: "{{ query('ansible.builtin.fileglob', gitops_dir ~ '/topology/' ~ deploy_env ~ '/selfhost/xconnect-regional-pool*.yaml') }}"
+      when: hygiene_proxy.stat.exists
+
+    - name: Require an unambiguous maintenance declaration
+      ansible.builtin.assert:
+        that:
+          - hygiene_policy_files | length == 1
+      when: hygiene_proxy.stat.exists
+
+    - name: Load the maintenance declaration
+      ansible.builtin.include_vars:
+        file: "{{ hygiene_policy_files | first }}"
+        name: hygiene_policy
+      when: hygiene_proxy.stat.exists
+
+    - name: Bind declared disabled units and absent packages
+      ansible.builtin.set_fact:
+        xconnect_service_hygiene_disabled_units: "{{ hygiene_policy.spec.node_maintenance.services.disabled_units | default([]) }}"
+        xconnect_service_hygiene_absent_packages: "{{ hygiene_policy.spec.node_maintenance.services.absent_packages | default([]) }}"
+      when: hygiene_proxy.stat.exists
+
+    - name: Apply declared XConnect service and package hygiene
+      ansible.builtin.import_role:
+        name: vhosts/xconnect_service_hygiene
+      when:
+        - hygiene_proxy.stat.exists
+        - (xconnect_service_hygiene_disabled_units | length > 0) or (xconnect_service_hygiene_absent_packages | length > 0)

@@ -1,0 +1,72 @@
+---
+- name: Inspect declared systemd units
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - show
+      - -p
+      - LoadState
+      - -p
+      - ActiveState
+      - -p
+      - UnitFileState
+      - "{{ item }}"
+  loop: "{{ xconnect_service_hygiene_disabled_units | default([]) }}"
+  register: hygiene_unit_states
+  changed_when: false
+  check_mode: false
+  when: (xconnect_service_hygiene_disabled_units | default([])) | length > 0
+
+- name: Stop declared active systemd units
+  ansible.builtin.systemd_service:
+    name: "{{ item.item }}"
+    state: stopped
+  loop: "{{ hygiene_unit_states.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when:
+    - "'LoadState=loaded' in (item.stdout_lines | default([]))"
+    - "'ActiveState=active' in (item.stdout_lines | default([])) or 'ActiveState=activating' in (item.stdout_lines | default([]))"
+
+- name: Disable declared enabled systemd units
+  ansible.builtin.systemd_service:
+    name: "{{ item.item }}"
+    enabled: false
+  loop: "{{ hygiene_unit_states.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when:
+    - "'LoadState=loaded' in (item.stdout_lines | default([]))"
+    - "'UnitFileState=enabled' in (item.stdout_lines | default([])) or 'UnitFileState=enabled-runtime' in (item.stdout_lines | default([]))"
+
+- name: Check installed state of declared absent packages
+  ansible.builtin.command:
+    argv:
+      - dpkg-query
+      - -W
+      - "-f=${db:Status-Abbrev}|${Package}\n"
+      - "{{ item }}"
+  loop: "{{ xconnect_service_hygiene_absent_packages | default([]) }}"
+  register: hygiene_pkg_states
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: (xconnect_service_hygiene_absent_packages | default([])) | length > 0
+
+- name: Collect installed packages to remove
+  ansible.builtin.set_fact:
+    hygiene_packages_to_remove: >-
+      {{
+        hygiene_pkg_states.results | default([])
+        | selectattr('rc', 'equalto', 0)
+        | selectattr('stdout', 'match', '^ii')
+        | map(attribute='item')
+        | list
+      }}
+
+- name: Remove declared absent packages that are currently installed
+  ansible.builtin.apt:
+    name: "{{ hygiene_packages_to_remove }}"
+    state: absent
+    lock_timeout: 120
+  when: hygiene_packages_to_remove | length > 0
