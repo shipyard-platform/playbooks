@@ -1,0 +1,335 @@
+---
+- name: Validate accounts_database_identity input contract
+  ansible.builtin.assert:
+    that:
+      - accounts_db_identity_admin_transport in ['psql', 'kubectl_exec']
+      - accounts_db_identity_database is string and (accounts_db_identity_database | length > 0)
+      - accounts_db_identity_runtime_role is match('^[a-z][a-z0-9_]{0,62}$')
+      - accounts_db_identity_auditor_role is match('^[a-z][a-z0-9_]{0,62}$')
+      - accounts_db_identity_runtime_role != accounts_db_identity_auditor_role
+      - accounts_db_identity_runtime_role not in ['postgres', 'root', 'admin', 'auditor', 'public']
+      - accounts_db_identity_auditor_role not in ['postgres', 'root', 'admin', 'public']
+      - accounts_db_identity_run_preflight is boolean
+      - accounts_db_identity_apply_reconcile is boolean
+      - accounts_db_identity_apply_grants is boolean
+      - accounts_db_identity_run_verify is boolean
+      - accounts_db_identity_deliver_vault is boolean
+      - accounts_db_identity_revoke_public_temp is boolean
+      - accounts_db_identity_create_auditor_if_missing is boolean
+      - accounts_db_identity_rotate_auditor_password is boolean
+      - accounts_db_identity_vault_apply is boolean
+      - accounts_db_identity_vault_overwrite is boolean
+    fail_msg: >-
+      Invalid accounts_database_identity role inputs: verify transport, role names,
+      and strict boolean stage flags.
+  tags:
+    - always
+
+- name: Validate kubectl_exec target parameters when kubectl_exec transport is selected
+  ansible.builtin.assert:
+    that:
+      - accounts_db_identity_kubectl_namespace is string and (accounts_db_identity_kubectl_namespace | length > 0)
+      - accounts_db_identity_kubectl_pod is string and (accounts_db_identity_kubectl_pod | length > 0)
+    fail_msg: "kubectl_exec transport requires accounts_db_identity_kubectl_namespace and accounts_db_identity_kubectl_pod."
+  when:
+    - accounts_db_identity_admin_transport == 'kubectl_exec'
+    - accounts_db_identity_run_preflight or accounts_db_identity_apply_reconcile or accounts_db_identity_apply_grants
+  tags:
+    - always
+
+- name: Validate target database identity bindings and confirmation for mutating SQL stages
+  ansible.builtin.assert:
+    that:
+      - accounts_db_identity_environment in ['sit', 'uat', 'prod']
+      - accounts_db_identity_system_identifier | string | length > 0
+      - accounts_db_identity_database_oid | string | length > 0
+      - accounts_db_identity_expected_migration_version | string | length > 0
+      - accounts_db_identity_confirm == ('APPLY-ACCOUNTS-DB-IDENTITY-' ~ (accounts_db_identity_environment | upper))
+    fail_msg: >-
+      Mutating database identity/grant stages require explicit environment (sit/uat/prod),
+      verified system_identifier, database_oid, expected_migration_version, and exact
+      confirmation token APPLY-ACCOUNTS-DB-IDENTITY-<ENV>.
+  when: accounts_db_identity_apply_reconcile or accounts_db_identity_apply_grants
+  tags:
+    - reconcile
+    - grants
+
+- name: Validate dedicated Vault delivery inputs and refuse legacy shared paths
+  ansible.builtin.assert:
+    that:
+      - accounts_db_identity_environment in ['sit', 'uat', 'prod']
+      - accounts_db_identity_vault_address is match('^https://') or accounts_db_identity_vault_address is match('^http://127\\.0\\.0\\.1(:[0-9]+)?/?$')
+      - accounts_db_identity_vault_token | length > 0
+      - accounts_db_identity_vault_path is match('^(sit|uat|prod)/services/[a-z0-9][a-z0-9_.-]*/[a-z0-9][a-z0-9_.-]*/[a-z0-9][a-z0-9_.-]*$')
+      - accounts_db_identity_vault_path is not search('accounts/runtime')
+      - accounts_db_identity_vault_path.startswith(accounts_db_identity_environment ~ '/services/')
+      - accounts_db_identity_dsn_host | length > 0
+      - accounts_db_identity_runtime_password | length >= 16
+      - (not accounts_db_identity_vault_apply) or (accounts_db_identity_vault_confirm == ('APPLY-ACCOUNTS-DB-VAULT-' ~ (accounts_db_identity_environment | upper)))
+    fail_msg: >-
+      Vault credential delivery requires a dedicated <env>/services/<service>/<cluster>/<secret> path
+      (never legacy */accounts/runtime), HTTPS Vault address, runtime OIDC token, non-empty dsn_host,
+      16+ char runtime password, and exact APPLY-ACCOUNTS-DB-VAULT-<ENV> token when vault_apply is true.
+  when: accounts_db_identity_deliver_vault
+  no_log: true
+  tags:
+    - vault
+
+- name: Execute read-only Accounts database identity preflight
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - "{{ role_path }}/files/run-sql.py"
+    stdin: >-
+      {{
+        {
+          'script': 'preflight.sql',
+          'transport': accounts_db_identity_admin_transport,
+          'psql_bin': accounts_db_identity_psql_bin,
+          'kubectl_bin': accounts_db_identity_kubectl_bin,
+          'kubeconfig': accounts_db_identity_kubeconfig,
+          'namespace': accounts_db_identity_kubectl_namespace,
+          'pod': accounts_db_identity_kubectl_pod,
+          'container': accounts_db_identity_kubectl_container,
+          'host': accounts_db_identity_admin_host,
+          'port': accounts_db_identity_admin_port | int,
+          'user': accounts_db_identity_admin_user,
+          'sslmode': accounts_db_identity_admin_sslmode,
+          'admin_password': accounts_db_identity_admin_password,
+          'database': accounts_db_identity_database,
+          'variables': {
+            'auditor_role': accounts_db_identity_auditor_role,
+            'runtime_role': accounts_db_identity_runtime_role
+          }
+        } | to_json
+      }}
+  delegate_to: localhost
+  become: false
+  register: accounts_db_identity_preflight_cmd
+  changed_when: false
+  no_log: true
+  when: accounts_db_identity_run_preflight
+  tags:
+    - preflight
+
+- name: Report redacted preflight receipt
+  ansible.builtin.debug:
+    msg: "{{ accounts_db_identity_preflight_cmd.stdout | from_json }}"
+  when:
+    - accounts_db_identity_run_preflight
+    - accounts_db_identity_preflight_cmd is defined
+    - accounts_db_identity_preflight_cmd.stdout is defined
+  tags:
+    - preflight
+
+- name: Reconcile dedicated Accounts runtime role, auditor hardening, and PUBLIC revocations
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - "{{ role_path }}/files/run-sql.py"
+    stdin: >-
+      {{
+        {
+          'script': 'reconcile-identities.sql',
+          'transport': accounts_db_identity_admin_transport,
+          'psql_bin': accounts_db_identity_psql_bin,
+          'kubectl_bin': accounts_db_identity_kubectl_bin,
+          'kubeconfig': accounts_db_identity_kubeconfig,
+          'namespace': accounts_db_identity_kubectl_namespace,
+          'pod': accounts_db_identity_kubectl_pod,
+          'container': accounts_db_identity_kubectl_container,
+          'host': accounts_db_identity_admin_host,
+          'port': accounts_db_identity_admin_port | int,
+          'user': accounts_db_identity_admin_user,
+          'sslmode': accounts_db_identity_admin_sslmode,
+          'admin_password': accounts_db_identity_admin_password,
+          'database': accounts_db_identity_database,
+          'variables': {
+            'system_identifier': accounts_db_identity_system_identifier | string,
+            'database_oid': accounts_db_identity_database_oid | string,
+            'expected_migration_version': accounts_db_identity_expected_migration_version | string,
+            'runtime_role': accounts_db_identity_runtime_role,
+            'auditor_role': accounts_db_identity_auditor_role,
+            'revoke_public_temp': 'true' if accounts_db_identity_revoke_public_temp else 'false',
+            'create_auditor_if_missing': 'true' if accounts_db_identity_create_auditor_if_missing else 'false'
+          },
+          'secret_variables': {
+            'runtime_password': accounts_db_identity_runtime_password,
+            'auditor_password': accounts_db_identity_auditor_password if (accounts_db_identity_create_auditor_if_missing or accounts_db_identity_rotate_auditor_password) else ''
+          }
+        } | to_json
+      }}
+  delegate_to: localhost
+  become: false
+  register: accounts_db_identity_reconcile_cmd
+  changed_when: (accounts_db_identity_reconcile_cmd.stdout | default('{}', true) | from_json).get('status') == 'ok'
+  no_log: true
+  when: accounts_db_identity_apply_reconcile
+  tags:
+    - reconcile
+
+- name: Report redacted identity reconciliation receipt
+  ansible.builtin.debug:
+    msg: "{{ accounts_db_identity_reconcile_cmd.stdout | from_json }}"
+  when:
+    - accounts_db_identity_apply_reconcile
+    - accounts_db_identity_reconcile_cmd is defined
+    - accounts_db_identity_reconcile_cmd.stdout is defined
+  tags:
+    - reconcile
+
+- name: Apply complete minimal-privilege Accounts runtime DML, RLS, sequence, and routine grants
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - "{{ role_path }}/files/run-sql.py"
+    stdin: >-
+      {{
+        {
+          'script': 'runtime-grants.sql',
+          'transport': accounts_db_identity_admin_transport,
+          'psql_bin': accounts_db_identity_psql_bin,
+          'kubectl_bin': accounts_db_identity_kubectl_bin,
+          'kubeconfig': accounts_db_identity_kubeconfig,
+          'namespace': accounts_db_identity_kubectl_namespace,
+          'pod': accounts_db_identity_kubectl_pod,
+          'container': accounts_db_identity_kubectl_container,
+          'host': accounts_db_identity_admin_host,
+          'port': accounts_db_identity_admin_port | int,
+          'user': accounts_db_identity_admin_user,
+          'sslmode': accounts_db_identity_admin_sslmode,
+          'admin_password': accounts_db_identity_admin_password,
+          'database': accounts_db_identity_database,
+          'variables': {
+            'system_identifier': accounts_db_identity_system_identifier | string,
+            'database_oid': accounts_db_identity_database_oid | string,
+            'expected_migration_version': accounts_db_identity_expected_migration_version | string,
+            'runtime_role': accounts_db_identity_runtime_role
+          }
+        } | to_json
+      }}
+  delegate_to: localhost
+  become: false
+  register: accounts_db_identity_grants_cmd
+  changed_when: (accounts_db_identity_grants_cmd.stdout | default('{}', true) | from_json).get('status') == 'ok'
+  no_log: true
+  when: accounts_db_identity_apply_grants
+  tags:
+    - grants
+
+- name: Report redacted runtime grants receipt
+  ansible.builtin.debug:
+    msg: "{{ accounts_db_identity_grants_cmd.stdout | from_json }}"
+  when:
+    - accounts_db_identity_apply_grants
+    - accounts_db_identity_grants_cmd is defined
+    - accounts_db_identity_grants_cmd.stdout is defined
+  tags:
+    - grants
+
+- name: Execute real-login allow/deny identity verification for runtime and auditor roles
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - "{{ role_path }}/files/verify-identities.py"
+      - "--stdin"
+    stdin: >-
+      {{
+        {
+          'host': accounts_db_identity_verify_host,
+          'port': accounts_db_identity_verify_port | int,
+          'database': accounts_db_identity_database,
+          'sslmode': accounts_db_identity_verify_sslmode,
+          'runtime_role': accounts_db_identity_runtime_role,
+          'auditor_role': accounts_db_identity_auditor_role,
+          'runtime_password': accounts_db_identity_runtime_password,
+          'auditor_password': accounts_db_identity_auditor_password,
+          'expect_no_temp': accounts_db_identity_revoke_public_temp,
+          'psql_bin': accounts_db_identity_psql_bin
+        } | to_json
+      }}
+  delegate_to: localhost
+  become: false
+  register: accounts_db_identity_verify_cmd
+  changed_when: false
+  no_log: true
+  when: accounts_db_identity_run_verify
+  tags:
+    - verify
+
+- name: Report redacted real-login verification receipt
+  ansible.builtin.debug:
+    msg: "{{ accounts_db_identity_verify_cmd.stdout | from_json }}"
+  when:
+    - accounts_db_identity_run_verify
+    - accounts_db_identity_verify_cmd is defined
+    - accounts_db_identity_verify_cmd.stdout is defined
+  tags:
+    - verify
+
+- name: Deliver dedicated Accounts runtime credentials to Vault KV v2 via CAS
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - "{{ role_path }}/files/deliver-vault-credentials.py"
+    stdin: >-
+      {{
+        {
+          'environment': accounts_db_identity_environment,
+          'address': accounts_db_identity_vault_address,
+          'token': accounts_db_identity_vault_token,
+          'mount': accounts_db_identity_vault_mount,
+          'path': accounts_db_identity_vault_path,
+          'runtime_role': accounts_db_identity_runtime_role,
+          'runtime_password': accounts_db_identity_runtime_password,
+          'database': accounts_db_identity_database,
+          'dsn_host': accounts_db_identity_dsn_host,
+          'dsn_port': accounts_db_identity_dsn_port | int,
+          'dsn_sslmode': accounts_db_identity_dsn_sslmode,
+          'apply': accounts_db_identity_vault_apply,
+          'confirm': accounts_db_identity_vault_confirm,
+          'overwrite': accounts_db_identity_vault_overwrite
+        } | to_json
+      }}
+  delegate_to: localhost
+  become: false
+  register: accounts_db_identity_vault_cmd
+  changed_when: (accounts_db_identity_vault_cmd.stdout | default('{}', true) | from_json).get('changed', 0) | int > 0
+  no_log: true
+  when: accounts_db_identity_deliver_vault
+  tags:
+    - vault
+
+- name: Report redacted Vault credential delivery receipt
+  ansible.builtin.debug:
+    msg: "{{ accounts_db_identity_vault_cmd.stdout | from_json }}"
+  when:
+    - accounts_db_identity_deliver_vault
+    - accounts_db_identity_vault_cmd is defined
+    - accounts_db_identity_vault_cmd.stdout is defined
+  tags:
+    - vault
+
+- name: Save combined redacted execution receipt
+  ansible.builtin.copy:
+    content: >-
+      {{
+        {
+          'database': accounts_db_identity_database,
+          'environment': accounts_db_identity_environment,
+          'runtime_role': accounts_db_identity_runtime_role,
+          'auditor_role': accounts_db_identity_auditor_role,
+          'preflight': (accounts_db_identity_preflight_cmd.stdout | from_json) if (accounts_db_identity_preflight_cmd is defined and accounts_db_identity_preflight_cmd.stdout is defined) else none,
+          'reconcile': (accounts_db_identity_reconcile_cmd.stdout | from_json) if (accounts_db_identity_reconcile_cmd is defined and accounts_db_identity_reconcile_cmd.stdout is defined) else none,
+          'grants': (accounts_db_identity_grants_cmd.stdout | from_json) if (accounts_db_identity_grants_cmd is defined and accounts_db_identity_grants_cmd.stdout is defined) else none,
+          'verify': (accounts_db_identity_verify_cmd.stdout | from_json) if (accounts_db_identity_verify_cmd is defined and accounts_db_identity_verify_cmd.stdout is defined) else none,
+          'vault': (accounts_db_identity_vault_cmd.stdout | from_json) if (accounts_db_identity_vault_cmd is defined and accounts_db_identity_vault_cmd.stdout is defined) else none
+        } | to_nice_json
+      }}
+    dest: "{{ accounts_db_identity_receipt_path }}"
+    mode: "0600"
+  delegate_to: localhost
+  become: false
+  when: accounts_db_identity_receipt_path | length > 0
+  tags:
+    - always
