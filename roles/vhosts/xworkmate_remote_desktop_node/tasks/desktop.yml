@@ -20,7 +20,7 @@
     mode: "{{ item.mode }}"
   loop:
     - path: "{{ xworkmate_rd_work_dir }}"
-      mode: "0755"
+      mode: "0750"
     - path: "{{ xworkmate_rd_token_file | dirname }}"
       mode: "0700"
 

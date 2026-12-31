@@ -14,8 +14,10 @@ Environment="DSH_HOME={{ xworkmate_rd_web_dsh_home }}"
 Environment="DSH_HOST={{ xworkmate_rd_web_listen_host }}"
 Environment="DSH_PORT={{ xworkmate_rd_web_listen_port }}"
 Environment="DSH_PROFILE={{ xworkmate_rd_web_profile }}"
+{% if xworkmate_rd_web_exec_start_pre_enabled | default(false) | bool %}
 ExecStartPre={{ xworkmate_rd_web_node_bin }} --input-type=module -e "import { ensureProfileBootReady } from '{{ xworkmate_rd_web_install_dir }}/dist/host.mjs'; ensureProfileBootReady('{{ xworkmate_rd_web_dsh_home }}', '{{ xworkmate_rd_web_profile }}');"
-ExecStart={{ xworkmate_rd_web_node_bin }} {{ xworkmate_rd_web_install_dir }}/dist/host.mjs --home {{ xworkmate_rd_web_dsh_home }} --host {{ xworkmate_rd_web_listen_host }} --port {{ xworkmate_rd_web_listen_port }} --profile {{ xworkmate_rd_web_profile }} --public-url https://{{ xworkmate_rd_domain }} {% for host in ([xworkmate_rd_domain] + (xworkmate_rd_domain_aliases | default([]))) | reject('equalto', '') | unique %}--trusted-host {{ host }}{% if not loop.last %} {% endif %}{% endfor %}
+{% endif %}
+ExecStart={{ xworkmate_rd_web_node_bin }} {{ xworkmate_rd_web_install_dir }}/dist/host.mjs --home {{ xworkmate_rd_web_dsh_home }} --host {{ xworkmate_rd_web_listen_host }} --port {{ xworkmate_rd_web_listen_port }} --profile {{ xworkmate_rd_web_profile }} --public-url https://{{ xworkmate_rd_domain }} {{ ([xworkmate_rd_domain] + (xworkmate_rd_domain_aliases | default([]))) | reject('equalto', '') | unique | map('regex_replace', '^', '--trusted-host ') | join(' ') }}
 Restart=always
 RestartSec=5
 MemoryMax={{ xworkmate_rd_web_memory_max }}

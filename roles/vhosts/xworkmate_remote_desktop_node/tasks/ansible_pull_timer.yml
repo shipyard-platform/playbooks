@@ -36,9 +36,7 @@
   ansible.builtin.file:
     path: "{{ xworkmate_rd_pull_env_file | dirname }}"
     state: directory
-    owner: root
-    group: root
-    mode: "0755"
+    mode: "0750"
 
 - name: Upsert non-sensitive pull configuration keys without clobbering extra keys
   ansible.builtin.lineinfile:

@@ -1,16 +1,15 @@
 ---
-- name: Ensure xworkmate-bridge directories exist
+- name: Ensure /etc/xworkmate directory exists with restricted mode
   ansible.builtin.file:
-    path: "{{ item.path }}"
+    path: /etc/xworkmate
     state: directory
-    owner: root
-    group: root
-    mode: "{{ item.mode }}"
-  loop:
-    - path: /etc/xworkmate
-      mode: "0755"
-    - path: "{{ xworkmate_rd_bridge_work_dir }}"
-      mode: "0755"
+    mode: "0750"
+
+- name: Ensure xworkmate-bridge work directory exists without clobbering existing owner
+  ansible.builtin.file:
+    path: "{{ xworkmate_rd_bridge_work_dir }}"
+    state: directory
+    mode: "0750"
 
 - name: Install pinned xworkmate-bridge binary via checksum-verified script
   ansible.builtin.script: >-
