@@ -17,7 +17,7 @@
     path: "{{ item }}"
   loop:
     - "{{ fluxgate_source_cert_path }}"
-    - "{{ agent_tls_cert_path | default('/etc/caddy/tls/agent-proxy.crt') }}"
+    - "{{ agent_tls_cert_path | default('/etc/xconnect/tls/agent-proxy.crt') }}"
   register: fluxgate_cert_source_stats
 
 - name: Determine candidate TLS key sources for Fluxgate
@@ -25,7 +25,7 @@
     path: "{{ item }}"
   loop:
     - "{{ fluxgate_source_key_path }}"
-    - "{{ agent_tls_key_path | default('/etc/caddy/tls/agent-proxy.key') }}"
+    - "{{ agent_tls_key_path | default('/etc/xconnect/tls/agent-proxy.key') }}"
   register: fluxgate_key_source_stats
 
 - name: Select resolved Fluxgate TLS paths

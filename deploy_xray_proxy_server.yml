@@ -83,7 +83,7 @@
     agent_tls_cert_name: >-
       {{ lookup('ansible.builtin.env', 'AGENT_TLS_CERT_NAME')
          | default(agent_id, true) }}
-    agent_tls_dir: "{{ (((xconnect_local_topology | default({})).get('spec', {})).get('node_maintenance', {})).get('tls', {}).get('xray_dir', '/etc/caddy/tls') }}"
+    agent_tls_dir: "{{ (((xconnect_local_topology | default({})).get('spec', {})).get('node_maintenance', {})).get('tls', {}).get('xray_dir', '/etc/xconnect/tls') }}"
     agent_tls_cert_path: "{{ agent_tls_dir }}/agent-proxy.crt"
     agent_tls_key_path: "{{ agent_tls_dir }}/agent-proxy.key"
     agent_tls_source_cert_path: "{{ agent_tls_cert_path }}"
