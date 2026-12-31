@@ -43,15 +43,19 @@ DECLARE
     ];
     required_routines text[] := ARRAY[
         'public.expire_account_monthly_usage_reset(uuid, boolean)',
-        'public.guard_pending_account_credentials()',
-        'public.guard_pending_account_deletion()',
+        'public.bump_version()',
         'public.keep_operator_proxy_pause()',
         'public.reject_account_lifecycle_event_mutation()',
         'public.reject_finance_fact_mutation()',
         'public.reject_referral_campaign_mutation()',
-        'public.reject_user_hard_delete()',
+        'public.set_updated_at()',
         'public.snapshot_referral_campaign()',
         'public.validate_finance_invoice_subscription()'
+    ];
+    optional_trigger_routines text[] := ARRAY[
+        'public.guard_pending_account_credentials()',
+        'public.guard_pending_account_deletion()',
+        'public.reject_user_hard_delete()'
     ];
 BEGIN
     -- 1. Bind exact PostgreSQL cluster and database identity.
@@ -269,6 +273,11 @@ BEGIN
             RAISE EXCEPTION 'expected runtime function missing: %', fn_sig;
         END IF;
         EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', fn_sig, runtime_role);
+    END LOOP;
+    FOREACH fn_sig IN ARRAY optional_trigger_routines LOOP
+        IF to_regprocedure(fn_sig) IS NOT NULL THEN
+            EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', fn_sig, runtime_role);
+        END IF;
     END LOOP;
     REVOKE EXECUTE ON FUNCTION public.expire_account_monthly_usage_reset(uuid, boolean) FROM PUBLIC;
 

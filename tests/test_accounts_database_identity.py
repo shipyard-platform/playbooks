@@ -190,6 +190,9 @@ class AccountsDatabaseGrantMatrixContractTest(unittest.TestCase):
         ):
             self.assertIn(f"'{seq}'", sql)
         self.assertIn("public.expire_account_monthly_usage_reset(uuid, boolean)", sql)
+        self.assertIn("public.bump_version()", sql)
+        self.assertIn("public.set_updated_at()", sql)
+        self.assertIn("optional_trigger_routines", sql)
         self.assertIn("REVOKE EXECUTE ON FUNCTION public.expire_account_monthly_usage_reset(uuid, boolean) FROM PUBLIC", sql)
         self.assertIn("c.relname <> 'mfa_reset_requests'", sql)
         self.assertIn("FROM pg_policies", sql)
@@ -217,6 +220,22 @@ class AccountsDatabaseGrantMatrixContractTest(unittest.TestCase):
             "default_transaction_read_only = on",
         ):
             self.assertIn(required_snippet, reconcile)
+        # Ensure PG 18+ safety: no chr(0) and no raw secret echo from top-level set_config
+        self.assertNotIn("chr(0)", reconcile)
+        for secret_key in (
+            "accounts_identity.runtime_password",
+            "accounts_identity.runtime_password_b64",
+            "accounts_identity.auditor_password",
+            "accounts_identity.auditor_password_b64",
+        ):
+            self.assertNotRegex(
+                reconcile,
+                rf"SELECT\s+set_config\('{re.escape(secret_key)}',\s*:'[^']+',\s*true\)\s*;",
+            )
+            self.assertRegex(
+                reconcile,
+                rf"SELECT\s+set_config\('{re.escape(secret_key)}',\s*:'[^']+',\s*true\)\s+IS\s+NOT\s+NULL\s+AS\s+",
+            )
 
 
 class RunSqlHelperTest(unittest.TestCase):

@@ -70,10 +70,10 @@ SELECT set_config('accounts_identity.runtime_role', :'runtime_role', true);
 SELECT set_config('accounts_identity.auditor_role', :'auditor_role', true);
 SELECT set_config('accounts_identity.revoke_public_temp', :'revoke_public_temp', true);
 SELECT set_config('accounts_identity.create_auditor_if_missing', :'create_auditor_if_missing', true);
-SELECT set_config('accounts_identity.runtime_password', :'runtime_password', true);
-SELECT set_config('accounts_identity.runtime_password_b64', :'runtime_password_b64', true);
-SELECT set_config('accounts_identity.auditor_password', :'auditor_password', true);
-SELECT set_config('accounts_identity.auditor_password_b64', :'auditor_password_b64', true);
+SELECT set_config('accounts_identity.runtime_password', :'runtime_password', true) IS NOT NULL AS runtime_password_bound;
+SELECT set_config('accounts_identity.runtime_password_b64', :'runtime_password_b64', true) IS NOT NULL AS runtime_password_b64_bound;
+SELECT set_config('accounts_identity.auditor_password', :'auditor_password', true) IS NOT NULL AS auditor_password_bound;
+SELECT set_config('accounts_identity.auditor_password_b64', :'auditor_password_b64', true) IS NOT NULL AS auditor_password_b64_bound;
 
 DO $reconcile$
 DECLARE
@@ -144,7 +144,7 @@ BEGIN
      WHERE rolname = runtime_role;
 
     IF NOT FOUND THEN
-        IF length(runtime_pw) < 16 OR position(chr(0) in runtime_pw) > 0 THEN
+        IF length(runtime_pw) < 16 OR position(chr(10) in runtime_pw) > 0 OR position(chr(13) in runtime_pw) > 0 THEN
             RAISE EXCEPTION 'creating runtime role % requires a non-empty password of at least 16 characters', runtime_role;
         END IF;
         EXECUTE format(
@@ -161,7 +161,7 @@ BEGIN
             RAISE EXCEPTION 'refusing to adopt runtime role % with existing role memberships', runtime_role;
         END IF;
         IF runtime_pw <> '' THEN
-            IF length(runtime_pw) < 16 OR position(chr(0) in runtime_pw) > 0 THEN
+            IF length(runtime_pw) < 16 OR position(chr(10) in runtime_pw) > 0 OR position(chr(13) in runtime_pw) > 0 THEN
                 RAISE EXCEPTION 'runtime role % password must be at least 16 characters', runtime_role;
             END IF;
             EXECUTE format(
@@ -186,7 +186,7 @@ BEGIN
         IF NOT create_auditor THEN
             RAISE EXCEPTION 'expected existing auditor role % not found (set create_auditor_if_missing=true only for isolated fixtures)', auditor_role;
         END IF;
-        IF length(auditor_pw) < 16 OR position(chr(0) in auditor_pw) > 0 THEN
+        IF length(auditor_pw) < 16 OR position(chr(10) in auditor_pw) > 0 OR position(chr(13) in auditor_pw) > 0 THEN
             RAISE EXCEPTION 'creating auditor role % requires a non-empty password of at least 16 characters', auditor_role;
         END IF;
         EXECUTE format(
@@ -214,7 +214,7 @@ BEGIN
             RAISE EXCEPTION 'auditor role % holds forbidden role membership: %', auditor_role, forbidden_mem;
         END IF;
         IF auditor_pw <> '' THEN
-            IF length(auditor_pw) < 16 OR position(chr(0) in auditor_pw) > 0 THEN
+            IF length(auditor_pw) < 16 OR position(chr(10) in auditor_pw) > 0 OR position(chr(13) in auditor_pw) > 0 THEN
                 RAISE EXCEPTION 'auditor role % password must be at least 16 characters', auditor_role;
             END IF;
             EXECUTE format(
