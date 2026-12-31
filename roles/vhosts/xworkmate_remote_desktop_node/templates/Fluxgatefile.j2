@@ -20,6 +20,12 @@
         respond "Gone" 410
     }
 
+    @brand_icons path /favicon.svg /favicon.ico /apple-touch-icon.png
+    handle @brand_icons {
+        root * /etc/fluxgate/static
+        file_server
+    }
+
     @bridge {
         path /acp /acp/* /api/ping /api/v1/namespaces /api/v1/namespaces/* /api/v1/sessions /api/v1/sessions/* /api/v1/agent/* /api/v1/tasks /api/v1/tasks/*
     }
