@@ -1,0 +1,119 @@
+{{ zitadel_domain }} {
+    encode zstd gzip
+
+    @blocked {
+        path /saml/v2* /scim/v2* /openapi* /debug/*
+    }
+
+    handle @blocked {
+        respond "Not Found" 404
+    }
+
+    @login_static {
+        path /ui/v2/login/_next/static/* /ui/v2/login/static/* /ui/v2/login/favicon.ico
+    }
+
+    handle @login_static {
+{% if zitadel_login_cf_upstream_url | default('') | length > 0 %}
+        hybrid_proxy {
+            mode weighted_failover
+            retry_safe_methods GET HEAD OPTIONS
+
+            upstream cf_login {{ zitadel_login_cf_upstream_url }} {
+                weight 100
+{% if zitadel_login_cf_rewrite_host | default('') | length > 0 %}
+                rewrite_host {{ zitadel_login_cf_rewrite_host }}
+{% endif %}
+                header_up X-Forwarded-Proto https
+                connect_timeout 800ms
+                read_timeout 5000ms
+                fallback_on_status 429 500 502 503 504 522 524
+            }
+
+            upstream local_login http://{{ zitadel_login_bind_host }}:{{ zitadel_login_port }} {
+                weight 0
+                role fallback
+                header_up Host {host}
+                header_up X-Forwarded-Proto https
+                connect_timeout 1000ms
+                read_timeout 10000ms
+            }
+        }
+{% else %}
+        reverse_proxy {{ zitadel_login_bind_host }}:{{ zitadel_login_port }} {
+            header_up Host {host}
+            header_up X-Forwarded-Proto https
+        }
+{% endif %}
+    }
+
+    @login_app {
+        path /ui/v2/login*
+    }
+
+    handle @login_app {
+{% if zitadel_login_cf_upstream_url | default('') | length > 0 %}
+        hybrid_proxy {
+            mode weighted_failover
+            sticky_key client_ip
+            retry_safe_methods GET HEAD OPTIONS
+
+            upstream cf_login {{ zitadel_login_cf_upstream_url }} {
+                weight 100
+{% if zitadel_login_cf_rewrite_host | default('') | length > 0 %}
+                rewrite_host {{ zitadel_login_cf_rewrite_host }}
+{% endif %}
+                header_up X-Forwarded-Proto https
+                connect_timeout 800ms
+                read_timeout 10000ms
+                fallback_on_status 429 500 502 503 504 522 524
+            }
+
+            upstream local_login http://{{ zitadel_login_bind_host }}:{{ zitadel_login_port }} {
+                weight 0
+                role fallback
+                header_up Host {host}
+                header_up X-Forwarded-Proto https
+                connect_timeout 1000ms
+                read_timeout 15000ms
+            }
+        }
+{% else %}
+        reverse_proxy {{ zitadel_login_bind_host }}:{{ zitadel_login_port }} {
+            header_up Host {host}
+            header_up X-Forwarded-Proto https
+        }
+{% endif %}
+    }
+
+    @oidc_public {
+        path /.well-known/* /oauth/v2/* /oidc/v1/*
+    }
+
+    handle @oidc_public {
+        reverse_proxy {{ zitadel_api_bind_host }}:{{ zitadel_api_port }} {
+            transport http {
+                versions h2c 2
+            }
+            header_up Host {host}
+            header_up X-Forwarded-Proto https
+        }
+    }
+
+    @admin_allowed {
+        path /ui/console* /admin/v1* /management/v1* /system/v1* /zitadel.*
+        remote_ip {{ (zitadel_admin_allowed_cidrs | default(['127.0.0.1/8', '10.0.0.0/8', '100.64.0.0/10'])) | join(' ') }}
+    }
+
+    handle @admin_allowed {
+        reverse_proxy {{ zitadel_api_bind_host }}:{{ zitadel_api_port }} {
+            transport http {
+                versions h2c 2
+            }
+            header_up Host {host}
+            header_up X-Forwarded-Proto https
+        }
+    }
+
+    respond "Forbidden" 403
+}

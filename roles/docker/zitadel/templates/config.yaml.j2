@@ -3,11 +3,48 @@ ExternalPort: 443
 ExternalSecure: true
 TLS:
   Enabled: false
+ServicePing:
+  Enabled: false
+Telemetry:
+  Enabled: false
+Quotas:
+  Access:
+    Enabled: false
+  Execution:
+    Enabled: false
+LogStore:
+  Access:
+    Stdout:
+      Enabled: false
+  Execution:
+    Stdout:
+      Enabled: false
+Instrumentation:
+  Trace:
+    Exporter:
+      Type: "none"
+Console:
+  PostHog:
+    URL: ""
+    Token: ""
+Projections:
+  RequeueEvery: 5m
+  MaxParallelTriggers: 2
+DefaultInstance:
+  Limits:
+    AuditLogRetention: 720h
+  LoginPolicy:
+    AllowRegister: false
+    AllowExternalIdp: false
 Database:
   Postgres:
     Host: {{ zitadel_db_host | to_json }}
     Port: {{ zitadel_db_port }}
     Database: {{ zitadel_db_name | to_json }}
+    MaxOpenConns: {{ zitadel_db_max_open_conns | default(8) }}
+    MaxIdleConns: {{ zitadel_db_max_idle_conns | default(2) }}
+    MaxConnLifetime: {{ zitadel_db_max_conn_lifetime | default('30m') | to_json }}
+    MaxConnIdleTime: {{ zitadel_db_max_conn_idle_time | default('2m') | to_json }}
     User:
       Username: {{ zitadel_db_user | to_json }}
       Password: {{ lookup('ansible.builtin.env', 'ZITADEL_PG_PASSWORD') | to_json }}

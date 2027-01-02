@@ -20,6 +20,20 @@ zitadel_api_bind_host: 127.0.0.1
 zitadel_api_port: 19080
 zitadel_login_bind_host: 127.0.0.1
 zitadel_login_port: 19081
+# Edge proxy selection: 'fluxgate' (default) or 'caddy' (rollback fallback)
+zitadel_edge_proxy: fluxgate
+zitadel_fluxgate_base_dir: /etc/fluxgate
+zitadel_fluxgatefile_path: "{{ zitadel_fluxgate_base_dir }}/Fluxgatefile"
+zitadel_fluxgate_conf_dir: "{{ zitadel_fluxgate_base_dir }}/conf.d"
+zitadel_fluxgate_fragment_path: "{{ zitadel_fluxgate_base_dir }}/conf.d/{{ zitadel_domain }}.conf"
+zitadel_fluxgate_binary: /usr/local/bin/fluxgate
+# Optional Cloudflare Pages/Worker offload for Login UI static & app routes
+zitadel_login_cf_upstream_url: ""
+zitadel_login_cf_rewrite_host: ""
+zitadel_admin_allowed_cidrs:
+  - 127.0.0.1/8
+  - 10.0.0.0/8
+  - 100.64.0.0/10
 zitadel_caddy_base_dir: "{{ '/opt/homebrew/etc/caddy' if ansible_os_family == 'Darwin' else '/etc/caddy' }}"
 zitadel_caddyfile_path: "{{ zitadel_caddy_base_dir }}/Caddyfile"
 zitadel_caddy_conf_dir: "{{ zitadel_caddy_base_dir }}/conf.d"
@@ -29,6 +43,10 @@ zitadel_caddy_fragment_path: "{{ zitadel_caddy_base_dir }}/conf.d/{{ zitadel_dom
 zitadel_db_host: postgresql-svc-plus
 zitadel_db_port: 5432
 zitadel_db_name: zitadel
+zitadel_db_max_open_conns: 8
+zitadel_db_max_idle_conns: 2
+zitadel_db_max_conn_lifetime: 30m
+zitadel_db_max_conn_idle_time: 2m
 zitadel_db_user: zitadel_user
 zitadel_db_password: "{{ zitadel_db_password_fact | default('CHANGE_ME') }}"
 zitadel_db_admin_user: postgres
