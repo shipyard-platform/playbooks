@@ -77,3 +77,28 @@ the only TLS listener on TCP `443`.
 The Accounts signed Gateway transport must carry the same non-sensitive
 frontend contract (`frontend: caddy-unix-h2c` and `listen_socket`). The VLESS
 UUID remains runtime-signed and is never placed in Caddy or GitOps.
+
+## Optional Cloudflare Zero Trust Access (Free)
+
+Cloudflare Access wiring is disabled by default
+(`xconnect_gateway_cf_access_enabled: false`), leaving existing deployments and
+rendered systemd units unchanged.
+
+When enabled, configure one or both modes explicitly (no defaults for domains,
+environments, account IDs, or Vault paths):
+
+- **Inbound JWT verification**: set both `xconnect_gateway_cf_access_team_domain`
+  (bare FQDN, e.g. from GitOps `zero-trust-access.yaml`) and
+  `xconnect_gateway_cf_access_aud` (comma-separated AUD tags).
+- **Outbound Service Token**: set `xconnect_gateway_cf_access_vault_kv_path` to
+  an explicit KV v2 data path (for example `kv/data/<env>/xconnect-gateway/cf-access`)
+  containing `CF_ACCESS_CLIENT_ID` and `CF_ACCESS_CLIENT_SECRET`, and provide
+  `VAULT_ADDR` (HTTPS) and `VAULT_TOKEN` at runtime.
+
+Validation fails closed on partial configuration, invalid paths, missing Vault
+fields, or multi-line values. Secrets are fetched on `localhost` with
+`no_log: true`, rendered only into a `0600` root-owned `EnvironmentFile`
+(`xconnect_gateway_cf_access_env_path`, default
+`/etc/xconnect-gateway/cf-access.env`) referenced by
+`xconnect-gateway-sync.service`, and passed to `join`/`up` via task
+`environment`. They are never written to `state.json`, Git, or stdout.

@@ -8,6 +8,9 @@ Type=oneshot
 Environment="PATH={{ xconnect_gateway_xray_binary_path | dirname }}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 Environment="XCONNECT_GATEWAY_FRONTEND={{ xconnect_gateway_frontend }}"
 Environment="XCONNECT_GATEWAY_LISTEN_SOCKET={{ xconnect_gateway_listen_socket }}"
+{% if xconnect_gateway_cf_access_enabled | bool %}
+EnvironmentFile={{ xconnect_gateway_cf_access_env_path }}
+{% endif %}
 {% if xconnect_gateway_host_guard is defined %}
 ExecStartPre=/usr/local/sbin/xconnect-host-guard
 {% endif %}

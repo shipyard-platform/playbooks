@@ -1,0 +1,114 @@
+---
+# Configure optional Cloudflare Zero Trust Access (Free) runtime environment.
+# All plaintext configuration arrives from GitOps/playbook variables and all
+# Service Token secrets arrive exclusively from Vault KV with no_log: true.
+# Never write Cloudflare Access credentials into state.json or stdout.
+- name: Normalize Cloudflare Access inputs
+  ansible.builtin.set_fact:
+    _xconnect_cf_team_domain: "{{ xconnect_gateway_cf_access_team_domain | default('', true) | trim }}"
+    _xconnect_cf_aud: "{{ xconnect_gateway_cf_access_aud | default('', true) | trim }}"
+    _xconnect_cf_kv_path: "{{ xconnect_gateway_cf_access_vault_kv_path | default('', true) | trim }}"
+    _xconnect_cf_env_path: "{{ xconnect_gateway_cf_access_env_path | default('', true) | trim }}"
+    _xconnect_cf_vault_addr: "{{ xconnect_gateway_cf_access_vault_addr | default('', true) | trim | regex_replace('/+$', '') }}"
+    _xconnect_cf_vault_token: "{{ xconnect_gateway_cf_access_vault_token | default('', true) | trim }}"
+  no_log: true
+
+- name: Validate Cloudflare Access runtime configuration (fail-closed)
+  ansible.builtin.assert:
+    that:
+      - (_xconnect_cf_env_path is match('^/')) and ('..' not in _xconnect_cf_env_path)
+      - (_xconnect_cf_team_domain | length > 0) == (_xconnect_cf_aud | length > 0)
+      - (_xconnect_cf_team_domain | length > 0) or (_xconnect_cf_kv_path | length > 0)
+      - >-
+        (_xconnect_cf_team_domain | length == 0) or
+        (_xconnect_cf_team_domain is match('^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$'))
+      - >-
+        (_xconnect_cf_aud | length == 0) or
+        ('\n' not in _xconnect_cf_aud and '\r' not in _xconnect_cf_aud)
+      - >-
+        (_xconnect_cf_kv_path | length == 0) or
+        (_xconnect_cf_kv_path is match('^[a-z0-9][a-z0-9_-]*/data/[A-Za-z0-9][A-Za-z0-9_./-]*$') and '..' not in _xconnect_cf_kv_path)
+      - >-
+        (_xconnect_cf_kv_path | length == 0) or
+        (_xconnect_cf_vault_addr is match('^https://[^/?#@\s]+$'))
+      - >-
+        (_xconnect_cf_kv_path | length == 0) or
+        (_xconnect_cf_vault_token | length > 0)
+    fail_msg: >-
+      Invalid Cloudflare Access configuration: provide both team_domain (bare FQDN)
+      and aud for inbound JWT mode, and/or an explicit KV v2 data path with HTTPS
+      VAULT_ADDR and runtime VAULT_TOKEN for outbound Service Token mode.
+  no_log: true
+
+- name: Initialize Cloudflare Access environment mapping
+  ansible.builtin.set_fact:
+    xconnect_gateway_cf_access_env: >-
+      {{ ({
+           'XCONNECT_CF_ACCESS_TEAM_DOMAIN': _xconnect_cf_team_domain,
+           'XCONNECT_CF_ACCESS_AUD': _xconnect_cf_aud
+         } if (_xconnect_cf_team_domain | length > 0) else {}) }}
+  no_log: true
+
+- name: Fetch Cloudflare Access Service Token from Vault KV
+  when: _xconnect_cf_kv_path | length > 0
+  block:
+    - name: Read Cloudflare Access Service Token secret from Vault KV v2
+      ansible.builtin.uri:
+        url: "{{ _xconnect_cf_vault_addr }}/v1/{{ _xconnect_cf_kv_path }}"
+        method: GET
+        headers:
+          X-Vault-Token: "{{ _xconnect_cf_vault_token }}"
+        return_content: true
+        status_code: [200]
+        validate_certs: true
+      delegate_to: localhost
+      become: false
+      register: _xconnect_cf_vault_secret
+      no_log: true
+
+    - name: Validate Vault KV payload contains Service Token fields
+      ansible.builtin.assert:
+        that:
+          - _xconnect_cf_vault_secret.json is mapping
+          - _xconnect_cf_vault_secret.json.data is mapping
+          - _xconnect_cf_vault_secret.json.data.data is mapping
+          - (_xconnect_cf_vault_secret.json.data.data.CF_ACCESS_CLIENT_ID | default('', true) | string | trim | length) > 0
+          - (_xconnect_cf_vault_secret.json.data.data.CF_ACCESS_CLIENT_SECRET | default('', true) | string | trim | length) > 0
+          - >-
+            '\n' not in (_xconnect_cf_vault_secret.json.data.data.CF_ACCESS_CLIENT_ID | string)
+          - >-
+            '\r' not in (_xconnect_cf_vault_secret.json.data.data.CF_ACCESS_CLIENT_ID | string)
+          - >-
+            '\n' not in (_xconnect_cf_vault_secret.json.data.data.CF_ACCESS_CLIENT_SECRET | string)
+          - >-
+            '\r' not in (_xconnect_cf_vault_secret.json.data.data.CF_ACCESS_CLIENT_SECRET | string)
+        fail_msg: >-
+          Vault KV secret is missing required single-line CF_ACCESS_CLIENT_ID
+          or CF_ACCESS_CLIENT_SECRET fields.
+      no_log: true
+
+    - name: Merge Cloudflare Access Service Token into runtime environment mapping
+      ansible.builtin.set_fact:
+        xconnect_gateway_cf_access_env: >-
+          {{ xconnect_gateway_cf_access_env | combine({
+               'XCONNECT_CF_ACCESS_CLIENT_ID': _xconnect_cf_vault_secret.json.data.data.CF_ACCESS_CLIENT_ID | string | trim,
+               'XCONNECT_CF_ACCESS_CLIENT_SECRET': _xconnect_cf_vault_secret.json.data.data.CF_ACCESS_CLIENT_SECRET | string | trim
+             }) }}
+      no_log: true
+
+- name: Ensure Cloudflare Access EnvironmentFile parent directory exists
+  ansible.builtin.file:
+    path: "{{ _xconnect_cf_env_path | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Write protected Cloudflare Access EnvironmentFile
+  ansible.builtin.template:
+    src: cf-access.env.j2
+    dest: "{{ _xconnect_cf_env_path }}"
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true

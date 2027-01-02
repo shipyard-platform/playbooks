@@ -67,3 +67,18 @@ xconnect_gateway_caddy_socket: "{{ xconnect_gateway_listen_socket }}"
 xconnect_gateway_vhost_enabled: true
 xconnect_gateway_vhost_name: "{{ xconnect_gateway_id | default('xconnect-gateway', true) }}"
 xconnect_gateway_vhost_domain: "{{ xconnect_gateway_domain | default('', true) }}"
+
+# ---------------------------------------------------------------------------
+# Optional Cloudflare Zero Trust Access (Free) runtime wiring.
+# Disabled by default so existing deployments and systemd units are unchanged.
+# Secrets (CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET) are fetched ONLY at
+# runtime from Vault KV with no_log: true and rendered into a 0600 root-owned
+# EnvironmentFile. They are never written to state.json, Git, or stdout.
+# ---------------------------------------------------------------------------
+xconnect_gateway_cf_access_enabled: false
+xconnect_gateway_cf_access_team_domain: ""
+xconnect_gateway_cf_access_aud: ""
+xconnect_gateway_cf_access_vault_kv_path: ""
+xconnect_gateway_cf_access_env_path: /etc/xconnect-gateway/cf-access.env
+xconnect_gateway_cf_access_vault_addr: "{{ lookup('ansible.builtin.env', 'VAULT_ADDR') | default('', true) }}"
+xconnect_gateway_cf_access_vault_token: "{{ lookup('ansible.builtin.env', 'VAULT_TOKEN') | default('', true) }}"

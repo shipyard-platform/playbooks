@@ -100,9 +100,14 @@
   when: not (xconnect_gateway_enrolled | default(false) | bool)
   no_log: true
 
+- name: Configure optional Cloudflare Zero Trust Access runtime environment
+  ansible.builtin.include_tasks: cf_access.yml
+  when: xconnect_gateway_cf_access_enabled | default(false) | bool
+
 - name: Join XConnect Gateway with protected invitation
   block:
     - name: Exchange Gateway invitation with Zero
+      environment: "{{ xconnect_gateway_cf_access_env | default({}) }}"
       ansible.builtin.shell: >-
         {{ xconnect_gateway_binary_path | quote }} join
         --state-dir {{ xconnect_gateway_state_dir | quote }}
@@ -170,10 +175,12 @@
     mode: '0644'
 
 - name: Reconcile signed Gateway configuration
-  environment:
-    PATH: "{{ xconnect_gateway_xray_binary_path | dirname }}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-    XCONNECT_GATEWAY_FRONTEND: "{{ xconnect_gateway_frontend }}"
-    XCONNECT_GATEWAY_LISTEN_SOCKET: "{{ xconnect_gateway_listen_socket }}"
+  environment: >-
+    {{ {
+         'PATH': (xconnect_gateway_xray_binary_path | dirname) ~ ':/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+         'XCONNECT_GATEWAY_FRONTEND': xconnect_gateway_frontend,
+         'XCONNECT_GATEWAY_LISTEN_SOCKET': xconnect_gateway_listen_socket
+       } | combine(xconnect_gateway_cf_access_env | default({})) }}
   ansible.builtin.command:
     argv:
       - "{{ xconnect_gateway_binary_path }}"
