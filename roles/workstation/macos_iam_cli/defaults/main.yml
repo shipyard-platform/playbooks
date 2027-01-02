@@ -1,0 +1,26 @@
+---
+# Generic defaults for macOS unified IAM CLI wrapper.
+# Never hardcode production domains, environments, account IDs, or secrets here.
+macos_iam_cli_bin_dir: "{{ ansible_env.HOME | default('~') }}/.local/bin"
+macos_iam_cli_config_dir: "{{ ansible_env.HOME | default('~') }}/.config/iam-cli"
+macos_iam_cli_wrapper_name: iam-cli
+
+# Required plaintext profile parameters (supplied by GitOps / caller vars):
+macos_iam_cli_vault_addr: ""
+macos_iam_cli_vault_oidc_mount: zitadel-oidc
+macos_iam_cli_vault_oidc_role: ""
+macos_iam_cli_cf_access_team_domain: ""
+
+# Non-sensitive provider definitions consumed by `iam-cli exec <provider> -- <cmd...>`.
+# Supported modes: vault_kv_env, vault_aws_sts, vault_gcp_token.
+# Example:
+#   macos_iam_cli_providers:
+#     aws:
+#       mode: vault_aws_sts
+#       vault_path: aws/sts/example-role
+#     cf:
+#       mode: vault_kv_env
+#       vault_path: kv/data/<env>/cloudflare/cli
+#       env_map:
+#         CLOUDFLARE_API_TOKEN: api_token
+macos_iam_cli_providers: {}
