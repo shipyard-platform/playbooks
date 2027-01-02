@@ -187,7 +187,7 @@ class ZitadelDocoContract(unittest.TestCase):
         names = [task.get('name') for task in tasks]
         apply = tasks[names.index('Apply validated Caddy entry')]
         self.assertEqual(apply['ansible.builtin.service'], {'name': 'caddy', 'state': 'reloaded'})
-        self.assertNotIn('when', apply)
+        self.assertEqual(apply['when'], "zitadel_edge_proxy == 'caddy'")
         self.assertLess(names.index('Validate Caddy entry before continuing'), names.index('Apply validated Caddy entry'))
         self.assertLess(names.index('Apply validated Caddy entry'), names.index('Install independently scoped IAM GitOps reconciler'))
         self.assertLess(names.index('Apply validated Caddy entry'), names.index('Wait for Doco-CD to reconcile the ZITADEL stack'))

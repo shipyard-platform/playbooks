@@ -87,11 +87,57 @@
     mode: "0600"
   no_log: true
 
+- name: Validate edge proxy selection
+  ansible.builtin.assert:
+    that:
+      - zitadel_edge_proxy in ['fluxgate', 'caddy']
+    fail_msg: "zitadel_edge_proxy must be 'fluxgate' or 'caddy', got '{{ zitadel_edge_proxy }}'."
+
+- name: Ensure Fluxgate fragment directory
+  ansible.builtin.file:
+    path: "{{ zitadel_fluxgate_conf_dir }}"
+    state: directory
+    mode: "0755"
+  when: zitadel_edge_proxy == 'fluxgate'
+
+- name: Configure public IAM entry (Fluxgate)
+  ansible.builtin.template:
+    src: zitadel-site.fluxgate.conf.j2
+    dest: "{{ zitadel_fluxgate_fragment_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: zitadel_fluxgate_conf_result
+  notify: Reload fluxgate
+  when: zitadel_edge_proxy == 'fluxgate'
+
+- name: Validate Fluxgate entry before continuing
+  ansible.builtin.command:
+    argv:
+      - "{{ zitadel_fluxgate_binary }}"
+      - validate
+      - --strict-gitops
+      - --offline
+      - --config
+      - "{{ zitadel_fluxgatefile_path }}"
+  changed_when: false
+  when: zitadel_edge_proxy == 'fluxgate'
+
+# Apply the validated entry now, on every run. A notified handler is dropped
+# when the play fails before flushing (for example while waiting for the
+# stack), and later runs see an unchanged fragment and never notify again.
+- name: Apply validated Fluxgate entry
+  ansible.builtin.command:
+    argv: ["{{ zitadel_fluxgate_binary }}", reload]
+  changed_when: zitadel_fluxgate_conf_result.changed | default(false)
+  when: zitadel_edge_proxy == 'fluxgate'
+
 - name: Ensure Caddy fragment directory
   ansible.builtin.file:
     path: "{{ zitadel_caddy_conf_dir }}"
     state: directory
     mode: "0755"
+  when: zitadel_edge_proxy == 'caddy'
 
 - name: Configure public IAM entry
   ansible.builtin.template:
@@ -101,11 +147,13 @@
     group: root
     mode: "0644"
   notify: Reload caddy
+  when: zitadel_edge_proxy == 'caddy'
 
 - name: Validate Caddy entry before continuing
   ansible.builtin.command:
     argv: [caddy, validate, --config, "{{ zitadel_caddyfile_path }}"]
   changed_when: false
+  when: zitadel_edge_proxy == 'caddy'
 
 # Apply the validated entry now, on every run. A notified handler is dropped
 # when the play fails before flushing (for example while waiting for the
@@ -116,6 +164,7 @@
   ansible.builtin.service:
     name: caddy
     state: reloaded
+  when: zitadel_edge_proxy == 'caddy'
 
 - name: Rebuild the ZITADEL database of an unbootstrapped instance
   ansible.builtin.include_tasks: reset-unbootstrapped.yml
