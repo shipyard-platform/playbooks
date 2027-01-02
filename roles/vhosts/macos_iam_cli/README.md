@@ -1,4 +1,4 @@
-# macOS Unified IAM CLI (`workstation/macos_iam_cli`)
+# macOS Unified IAM CLI (`vhosts/macos_iam_cli`)
 
 Installs the generic `~/.local/bin/iam-cli` wrapper and non-sensitive profile
 metadata (`~/.config/iam-cli/profile.env` and `providers.json`, mode `0600`) for

@@ -11,7 +11,7 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ROLE = ROOT / "roles/workstation/macos_iam_cli"
+ROLE = ROOT / "roles/vhosts/macos_iam_cli"
 PLAYBOOK = ROOT / "bootstrap_macos_iam_cli.yml"
 IAM_CLI = ROLE / "files/iam-cli"
 
