@@ -1,0 +1,270 @@
+#!/usr/bin/env bash
+# Generic zero-disk-secret IAM CLI wrapper (Vault OIDC hub + ephemeral subshell exec).
+# Reads only non-sensitive metadata from ${IAM_CLI_CONFIG_DIR:-~/.config/iam-cli}.
+# Never writes tokens or secrets to disk, shell rc files, or stdout.
+set -euo pipefail
+set +x
+umask 077
+
+CONFIG_DIR="${IAM_CLI_CONFIG_DIR:-${HOME}/.config/iam-cli}"
+PROFILE_FILE="${CONFIG_DIR}/profile.env"
+PROVIDERS_FILE="${CONFIG_DIR}/providers.json"
+
+load_profile() {
+  if [[ -f "${PROFILE_FILE}" ]]; then
+    # Only accept explicit non-sensitive metadata keys.
+    while IFS='=' read -r key val || [[ -n "${key}" ]]; do
+      case "${key}" in
+        ""|\#*) continue ;;
+        VAULT_ADDR) [[ -z "${VAULT_ADDR:-}" ]] && VAULT_ADDR="${val}" ;;
+        VAULT_OIDC_MOUNT) [[ -z "${VAULT_OIDC_MOUNT:-}" ]] && VAULT_OIDC_MOUNT="${val}" ;;
+        VAULT_OIDC_ROLE) [[ -z "${VAULT_OIDC_ROLE:-}" ]] && VAULT_OIDC_ROLE="${val}" ;;
+        CF_ACCESS_TEAM_DOMAIN) [[ -z "${CF_ACCESS_TEAM_DOMAIN:-}" ]] && CF_ACCESS_TEAM_DOMAIN="${val}" ;;
+        *)
+          echo "Error: unsupported key '${key}' in ${PROFILE_FILE}" >&2
+          exit 1
+          ;;
+      esac
+    done < "${PROFILE_FILE}"
+  fi
+}
+
+require_cmd() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    echo "Error: required command '$1' is not installed." >&2
+    exit 1
+  fi
+}
+
+valid_env_name() {
+  [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]
+}
+
+valid_slug() {
+  [[ "$1" =~ ^[a-z0-9][a-z0-9_-]{0,62}$ ]]
+}
+
+valid_fqdn() {
+  [[ "$1" =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$ ]]
+}
+
+usage() {
+  cat <<'EOF'
+Usage:
+  iam-cli login                         Authenticate via Vault OIDC (localhost:8250 callback)
+  iam-cli exec <provider> -- <cmd...>   Inject short-lived Vault credentials into child process only
+  iam-cli cf-login <hostname>           Run cloudflared access login https://<hostname>
+  iam-cli status                        Show installed CLIs and non-sensitive Vault token TTL
+  iam-cli --help                        Show this help text
+EOF
+}
+
+cmd_login() {
+  require_cmd vault
+  local addr="${VAULT_ADDR:-}"
+  local mount="${VAULT_OIDC_MOUNT:-}"
+  local role="${VAULT_OIDC_ROLE:-}"
+  if [[ ! "${addr}" =~ ^https://[^/?#@[:space:]]+$ ]]; then
+    echo "Error: HTTPS VAULT_ADDR must be configured in ${PROFILE_FILE} or env." >&2
+    exit 1
+  fi
+  if ! valid_slug "${mount}" || ! valid_slug "${role}"; then
+    echo "Error: valid VAULT_OIDC_MOUNT and VAULT_OIDC_ROLE are required." >&2
+    exit 1
+  fi
+  export VAULT_ADDR="${addr}"
+  exec vault login -method=oidc -path="${mount}" "role=${role}"
+}
+
+cmd_cf_login() {
+  if [[ $# -ne 1 ]]; then
+    echo "Usage: iam-cli cf-login <hostname>" >&2
+    exit 1
+  fi
+  local host="$1"
+  if ! valid_fqdn "${host}"; then
+    echo "Error: hostname must be a bare FQDN (no scheme or path)." >&2
+    exit 1
+  fi
+  require_cmd cloudflared
+  exec cloudflared access login "https://${host}"
+}
+
+cmd_status() {
+  echo "Profile:"
+  echo "  VAULT_ADDR:            ${VAULT_ADDR:-<unset>}"
+  echo "  VAULT_OIDC_MOUNT:      ${VAULT_OIDC_MOUNT:-<unset>}"
+  echo "  VAULT_OIDC_ROLE:       ${VAULT_OIDC_ROLE:-<unset>}"
+  echo "  CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:-<unset>}"
+  echo ""
+  echo "CLIs:"
+  local cli
+  for cli in vault gcloud aws gh kubectl helm flux terraform ansible wrangler cf linode-cli cloudflared vultr-cli ucloud jq; do
+    if command -v "${cli}" >/dev/null 2>&1; then
+      printf "  %-14s installed (%s)\n" "${cli}" "$(command -v "${cli}")"
+    else
+      printf "  %-14s missing\n" "${cli}"
+    fi
+  done
+  echo ""
+  echo "Vault Token:"
+  if ! command -v vault >/dev/null 2>&1 || [[ -z "${VAULT_ADDR:-}" ]]; then
+    echo "  unavailable (vault binary or VAULT_ADDR missing)"
+    return 0
+  fi
+  if ! command -v jq >/dev/null 2>&1; then
+    echo "  unavailable (jq missing)"
+    return 0
+  fi
+  local lookup_json
+  if ! lookup_json="$(VAULT_ADDR="${VAULT_ADDR}" vault token lookup -format=json 2>/dev/null)"; then
+    echo "  not authenticated (run: iam-cli login)"
+    return 0
+  fi
+  # Print only non-sensitive TTL/renewal/policy metadata; never token ID or accessor.
+  printf '%s' "${lookup_json}" | jq -r '
+    .data |
+    "  ttl_seconds: \(.ttl // 0)\n  renewable:   \(.renewable // false)\n  policies:    \((.policies // []) | join(","))"
+  '
+}
+
+cmd_exec() {
+  if [[ $# -lt 3 ]]; then
+    echo "Usage: iam-cli exec <provider> -- <cmd...>" >&2
+    exit 1
+  fi
+  local provider="$1"
+  shift
+  if [[ "$1" != "--" ]]; then
+    echo "Error: missing '--' separator before command." >&2
+    exit 1
+  fi
+  shift
+  if [[ $# -lt 1 ]]; then
+    echo "Error: missing command to execute." >&2
+    exit 1
+  fi
+  if ! valid_slug "${provider}"; then
+    echo "Error: invalid provider name '${provider}'." >&2
+    exit 1
+  fi
+  require_cmd vault
+  require_cmd jq
+  if [[ ! -f "${PROVIDERS_FILE}" ]]; then
+    echo "Error: provider mapping file not found: ${PROVIDERS_FILE}" >&2
+    exit 1
+  fi
+  if [[ ! "${VAULT_ADDR:-}" =~ ^https://[^/?#@[:space:]]+$ ]]; then
+    echo "Error: HTTPS VAULT_ADDR must be configured in ${PROFILE_FILE} or env." >&2
+    exit 1
+  fi
+
+  local entry
+  entry="$(jq -ec --arg p "${provider}" '.[$p] // empty' "${PROVIDERS_FILE}")" || {
+    echo "Error: unknown provider '${provider}' in ${PROVIDERS_FILE}." >&2
+    exit 1
+  }
+  local mode vault_path
+  mode="$(printf '%s' "${entry}" | jq -r '.mode // empty')"
+  vault_path="$(printf '%s' "${entry}" | jq -r '.vault_path // empty')"
+  if [[ -z "${mode}" || -z "${vault_path}" || "${vault_path}" == *".."* ]]; then
+    echo "Error: invalid provider definition for '${provider}'." >&2
+    exit 1
+  fi
+
+  local secret_json
+  if ! secret_json="$(VAULT_ADDR="${VAULT_ADDR}" vault read -format=json "${vault_path}")"; then
+    echo "Error: failed to read Vault path for provider '${provider}'." >&2
+    exit 1
+  fi
+
+  # Execute in an isolated subshell so credentials never leak to parent shell or disk.
+  (
+    local env_key kv_field val
+    case "${mode}" in
+      vault_kv_env)
+        while IFS= read -r env_key; do
+          [[ -z "${env_key}" ]] && continue
+          if ! valid_env_name "${env_key}"; then
+            echo "Error: invalid env var name in env_map for '${provider}'." >&2
+            exit 1
+          fi
+          kv_field="$(printf '%s' "${entry}" | jq -r --arg k "${env_key}" '.env_map[$k] // empty')"
+          val="$(printf '%s' "${secret_json}" | jq -er --arg f "${kv_field}" '.data.data[$f] // empty')" || {
+            echo "Error: missing KV field '${kv_field}' for provider '${provider}'." >&2
+            exit 1
+          }
+          export "${env_key}=${val}"
+        done < <(printf '%s' "${entry}" | jq -r '.env_map | keys[]')
+        ;;
+      vault_aws_sts)
+        local ak sk st
+        ak="$(printf '%s' "${secret_json}" | jq -er '.data.access_key // empty')" || {
+          echo "Error: Vault AWS STS response missing access_key." >&2
+          exit 1
+        }
+        sk="$(printf '%s' "${secret_json}" | jq -er '.data.secret_key // empty')" || {
+          echo "Error: Vault AWS STS response missing secret_key." >&2
+          exit 1
+        }
+        st="$(printf '%s' "${secret_json}" | jq -r '.data.security_token // empty')"
+        export "AWS_ACCESS_KEY_ID=${ak}"
+        export "AWS_SECRET_ACCESS_KEY=${sk}"
+        if [[ -n "${st}" ]]; then
+          export "AWS_SESSION_TOKEN=${st}"
+        fi
+        ;;
+      vault_gcp_token)
+        local gcp_tok
+        gcp_tok="$(printf '%s' "${secret_json}" | jq -er '.data.token // empty')" || {
+          echo "Error: Vault GCP token response missing token." >&2
+          exit 1
+        }
+        export "CLOUDSDK_AUTH_ACCESS_TOKEN=${gcp_tok}"
+        export "GOOGLE_OAUTH_ACCESS_TOKEN=${gcp_tok}"
+        ;;
+      *)
+        echo "Error: unsupported mode '${mode}' for provider '${provider}'." >&2
+        exit 1
+        ;;
+    esac
+
+    # Inject optional non-sensitive extra_env entries.
+    while IFS= read -r env_key; do
+      [[ -z "${env_key}" ]] && continue
+      if ! valid_env_name "${env_key}"; then
+        echo "Error: invalid extra_env key for '${provider}'." >&2
+        exit 1
+      fi
+      val="$(printf '%s' "${entry}" | jq -r --arg k "${env_key}" '.extra_env[$k]')"
+      export "${env_key}=${val}"
+    done < <(printf '%s' "${entry}" | jq -r '(.extra_env // {}) | keys[]')
+
+    unset secret_json entry
+    exec "$@"
+  )
+}
+
+main() {
+  if [[ $# -lt 1 ]]; then
+    usage >&2
+    exit 1
+  fi
+  local sub="$1"
+  shift
+  load_profile
+  case "${sub}" in
+    login) cmd_login "$@" ;;
+    exec) cmd_exec "$@" ;;
+    cf-login) cmd_cf_login "$@" ;;
+    status) cmd_status "$@" ;;
+    --help|-h|help) usage ;;
+    *)
+      echo "Error: unknown subcommand '${sub}'." >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+}
+
+main "$@"

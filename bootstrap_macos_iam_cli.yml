@@ -1,0 +1,15 @@
+---
+# Bootstrap the macOS unified IAM CLI wrapper (~/.local/bin/iam-cli) and its
+# non-sensitive profile metadata (~/.config/iam-cli/).
+#
+# Plaintext profile inputs arrive from GitOps / explicit playbook vars (zero
+# hardcoded production domains, account IDs, or secrets in role defaults).
+# No credentials are written to shell rc files, ~/.aws/credentials, or disk.
+- name: Bootstrap macOS unified IAM CLI access wrapper
+  hosts: "{{ macos_iam_cli_hosts | default('localhost') }}"
+  connection: local
+  become: false
+  gather_facts: true
+  roles:
+    - role: vhosts/macos_iam_cli
+  tags: [macos-iam-cli]

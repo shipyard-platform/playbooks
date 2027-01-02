@@ -21,7 +21,9 @@ class XConnectGatewayIdentityContractTest(unittest.TestCase):
 
     def test_reconcile_and_timer_can_find_reviewed_xray(self):
         task = next(t for t in yaml.safe_load(self.main) if t.get("name") == "Reconcile signed Gateway configuration")
-        self.assertIn("xconnect_gateway_xray_binary_path | dirname", task["environment"]["PATH"])
+        env = task["environment"]
+        env_text = env["PATH"] if isinstance(env, dict) else env
+        self.assertIn("xconnect_gateway_xray_binary_path | dirname", env_text)
         service = (ROOT / "roles/vhosts/xconnect_gateway/templates/xconnect-gateway-sync.service.j2").read_text()
         self.assertIn('Environment="PATH={{ xconnect_gateway_xray_binary_path | dirname }}:', service)
 

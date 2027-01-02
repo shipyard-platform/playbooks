@@ -9,6 +9,7 @@ optional `VAULT_CONFIG_RESULT` receipt path.
 |---|---|---|
 | `ssh_ca` | `vault/bootstrap_shared_ssh_ca.sh` | SSH mount, CA (only if absent), signing role |
 | `jwt_contract` | `vault/uat_cleanup_auth_contract.sh`, `create_vault_service_repo_roles.sh` (per-role) | one ACL policy + JWT role |
+| `oidc_jwt_auth` | ZITADEL OIDC/JWT auth alignment | `oidc` (default `zitadel-oidc`) or `jwt` (default `jwt-zitadel`) mount/config + optional role/policy |
 | `kv_fields` | `websaas/bootstrap_accounts_runtime_kv.sh`, `vault/write-prod-ssh-deploy-key.sh`, `vault/update-feature-lane-vault.sh` | selected KV v2 fields with CAS |
 
 Common input: `operation`, `environment` (sit/uat/prod), `address` (HTTPS),
@@ -44,6 +45,17 @@ An explicit environment claim must match the requested environment; KV v2
 data/metadata paths under another known environment are rejected before any
 Vault request. These checks do not replace the caller's short-lived scoped
 Vault identity or live allow/deny authorization tests.
+
+For `oidc_jwt_auth`, specify `auth_type` (`oidc` or `jwt`), an optional
+`mount` (defaults: `zitadel-oidc` for `oidc`, `jwt-zitadel` for `jwt`), and
+HTTPS discovery/JWKS URLs (no hardcoded environments or domains). Inline
+secrets (`oidc_client_secret`, `client_secret`, `jwt_validation_pubkeys`) are
+rejected; `oidc` reads its client secret exclusively from an explicit
+environment-scoped KV v2 data path (`oidc_client_secret_kv_path`, matching
+`<env>/...` or `iam/<env>/...`) and never prints secret values. Optional
+`contract` declarations (`VaultJWTAuthRole` + `VaultACLPolicy`) must match
+`auth_type`, bind non-empty `user_claim` and `bound_audiences`, and for `oidc`
+roles enforce `allowed_redirect_uris` aligned with `/ui/vault/auth/<mount>/oidc/callback`.
 
 Host-side SSH CA trust (`vault/install_legacy_ssh_ca.sh`) lives in
 `roles/vhosts/vault_ssh_ca_trust` (`vault_ssh_ca_trust.yml`). That role first

@@ -1,0 +1,83 @@
+---
+- name: Normalize macOS IAM CLI profile inputs
+  ansible.builtin.set_fact:
+    _macos_iam_cli_vault_addr: "{{ macos_iam_cli_vault_addr | default('', true) | trim | regex_replace('/+$', '') }}"
+    _macos_iam_cli_oidc_mount: "{{ macos_iam_cli_vault_oidc_mount | default('', true) | trim }}"
+    _macos_iam_cli_oidc_role: "{{ macos_iam_cli_vault_oidc_role | default('', true) | trim }}"
+    _macos_iam_cli_cf_team_domain: "{{ macos_iam_cli_cf_access_team_domain | default('', true) | trim }}"
+
+- name: Validate macOS IAM CLI profile inputs (fail-closed)
+  ansible.builtin.assert:
+    that:
+      - _macos_iam_cli_vault_addr is match('^https://[^/?#@\s]+$')
+      - _macos_iam_cli_oidc_mount is match('^[a-z0-9][a-z0-9_-]{0,62}$')
+      - _macos_iam_cli_oidc_role is match('^[a-z0-9][a-z0-9_-]{0,62}$')
+      - >-
+        (_macos_iam_cli_cf_team_domain | length == 0) or
+        (_macos_iam_cli_cf_team_domain is match('^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$'))
+      - macos_iam_cli_providers is mapping
+      - macos_iam_cli_bin_dir | trim is match('^/')
+      - macos_iam_cli_config_dir | trim is match('^/')
+      - macos_iam_cli_wrapper_name is match('^[a-z0-9][a-z0-9._-]{0,62}$')
+    fail_msg: >-
+      Invalid macos_iam_cli configuration: supply HTTPS macos_iam_cli_vault_addr,
+      valid macos_iam_cli_vault_oidc_mount/role, optional bare FQDN
+      macos_iam_cli_cf_access_team_domain, absolute bin/config dirs, and a
+      mapping for macos_iam_cli_providers.
+
+- name: Validate macOS IAM CLI provider definitions contain no inline secrets
+  ansible.builtin.assert:
+    that:
+      - item.key is match('^[a-z0-9][a-z0-9_-]{0,62}$')
+      - item.value is mapping
+      - item.value.mode in ['vault_kv_env', 'vault_aws_sts', 'vault_gcp_token']
+      - item.value.vault_path is string
+      - (item.value.vault_path | trim | length) > 0
+      - "'..' not in (item.value.vault_path | string)"
+      - >-
+        (item.value.mode != 'vault_kv_env') or
+        ((item.value.vault_path | trim) is match('^[a-z0-9][a-z0-9_-]*/data/[A-Za-z0-9][A-Za-z0-9_./-]*$')
+         and (item.value.env_map | default({})) is mapping
+         and (item.value.env_map | default({}) | length) > 0)
+      - >-
+        (item.value.extra_env | default({})) is mapping
+      - >-
+        (item.value | dict2items | map(attribute='key') | list
+         | intersect(['token', 'secret', 'password', 'api_key', 'client_secret', 'access_key', 'secret_key', 'private_key'])
+         | length) == 0
+    fail_msg: >-
+      Provider '{{ item.key }}' must declare a valid mode (vault_kv_env,
+      vault_aws_sts, vault_gcp_token), a traversal-free vault_path (KV v2
+      <mount>/data/<path> with env_map for vault_kv_env), and zero inline secrets.
+  loop: "{{ macos_iam_cli_providers | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Ensure macOS IAM CLI config and bin directories exist
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    mode: "{{ item.mode }}"
+  loop:
+    - path: "{{ macos_iam_cli_config_dir }}"
+      mode: '0700'
+    - path: "{{ macos_iam_cli_bin_dir }}"
+      mode: '0755'
+
+- name: Install non-sensitive iam-cli wrapper script
+  ansible.builtin.copy:
+    src: iam-cli
+    dest: "{{ macos_iam_cli_bin_dir }}/{{ macos_iam_cli_wrapper_name }}"
+    mode: '0755'
+
+- name: Render non-sensitive macOS IAM CLI profile metadata
+  ansible.builtin.template:
+    src: profile.env.j2
+    dest: "{{ macos_iam_cli_config_dir }}/profile.env"
+    mode: '0600'
+
+- name: Render non-sensitive macOS IAM CLI provider mappings
+  ansible.builtin.template:
+    src: providers.json.j2
+    dest: "{{ macos_iam_cli_config_dir }}/providers.json"
+    mode: '0600'

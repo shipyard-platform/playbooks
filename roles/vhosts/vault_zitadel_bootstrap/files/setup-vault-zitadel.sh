@@ -46,10 +46,14 @@ Options:
   --help, -h          Show this help message and exit
 
 Environment Variables (Team mode --with-oidc):
-  VAULT_DOMAIN        Vault external domain (must match --domain)
-  ZITADEL_DOMAIN      Zitadel external domain (e.g. auth.example.com)
-  ZITADEL_MASTERKEY   Zitadel masterkey (strictly 32 bytes/characters)
-  VAULT_UNSEAL_KEY    Vault Shamir unseal key
+  VAULT_DOMAIN                   Vault external domain (must match --domain)
+  ZITADEL_DOMAIN                 Zitadel external domain (e.g. auth.example.com)
+  ZITADEL_MASTERKEY              Zitadel masterkey (strictly 32 bytes/characters)
+  VAULT_UNSEAL_KEY               Vault Shamir unseal key
+  VAULT_OIDC_MOUNT               Optional Vault OIDC mount path (default: zitadel-oidc)
+  VAULT_JWT_MOUNT                Optional Vault JWT mount path (default: jwt-zitadel)
+  VAULT_OIDC_CLIENT_ID           Optional Vault OIDC client ID (requires KV secret path)
+  VAULT_OIDC_CLIENT_SECRET_KV_PATH  Vault KV v2 path holding oidc_client_secret
 
 Printed Book Commands:
   # Standalone:
@@ -538,6 +542,7 @@ configure_oidc_integration() {
   cat > "$oidc_script" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
+set +x
 
 VAULT_ADDR="${VAULT_ADDR:-http://127.0.0.1:8200}"
 export VAULT_ADDR
@@ -547,35 +552,79 @@ if [[ -f /opt/vault-zitadel/.env ]]; then
   . /opt/vault-zitadel/.env
 fi
 
-if [[ -n "${VAULT_ROOT_TOKEN:-}" ]]; then
+if [[ -n "${VAULT_ROOT_TOKEN:-}" && -z "${VAULT_TOKEN:-}" ]]; then
   export VAULT_TOKEN="${VAULT_ROOT_TOKEN}"
 fi
 
+ZITADEL_ISSUER="https://${ZITADEL_DOMAIN}"
+OIDC_MOUNT="${VAULT_OIDC_MOUNT:-zitadel-oidc}"
+JWT_MOUNT="${VAULT_JWT_MOUNT:-jwt-zitadel}"
+JWT_DEFAULT_ROLE="${VAULT_JWT_DEFAULT_ROLE:-team-member}"
+JWT_BOUND_AUDIENCES="${VAULT_JWT_BOUND_AUDIENCES:-${ZITADEL_CLIENT_ID:-zitadel}}"
+OIDC_CLIENT_ID="${VAULT_OIDC_CLIENT_ID:-}"
+OIDC_CLIENT_SECRET_KV_PATH="${VAULT_OIDC_CLIENT_SECRET_KV_PATH:-}"
+OIDC_CLIENT_SECRET_KV_FIELD="${VAULT_OIDC_CLIENT_SECRET_KV_FIELD:-oidc_client_secret}"
+OIDC_DEFAULT_ROLE="${VAULT_OIDC_DEFAULT_ROLE:-}"
+
+for m in "$OIDC_MOUNT" "$JWT_MOUNT"; do
+  if [[ ! "$m" =~ ^[a-z0-9][a-z0-9_-]{0,62}$ ]]; then
+    echo "[ERROR] Invalid Vault auth mount name: '${m}'" >&2
+    exit 1
+  fi
+done
+
 echo "[INFO] Checking Vault auth methods..."
-if ! vault auth list -format=json 2>/dev/null | jq -e '."jwt/"' >/dev/null 2>&1; then
-  echo "[INFO] Enabling Vault JWT auth method at path 'jwt'..."
-  vault auth enable -path=jwt jwt
+if ! vault auth list -format=json 2>/dev/null | jq -e --arg m "${JWT_MOUNT}/" 'has($m)' >/dev/null 2>&1; then
+  echo "[INFO] Enabling Vault JWT auth method at path '${JWT_MOUNT}'..."
+  vault auth enable -path="${JWT_MOUNT}" jwt
 fi
 
-echo "[INFO] Configuring Vault JWT auth endpoint for Zitadel..."
-vault write auth/jwt/config \
-  oidc_discovery_url="https://${ZITADEL_DOMAIN}/oauth/v2" \
-  default_role="team-member"
+echo "[INFO] Configuring Vault JWT auth endpoint '${JWT_MOUNT}' for issuer ${ZITADEL_ISSUER}..."
+vault write "auth/${JWT_MOUNT}/config" \
+  oidc_discovery_url="${ZITADEL_ISSUER}" \
+  default_role="${JWT_DEFAULT_ROLE}"
 
-echo "[INFO] Configuring default role 'team-member' in Vault..."
-vault write auth/jwt/role/team-member \
+echo "[INFO] Configuring default JWT role '${JWT_DEFAULT_ROLE}' on '${JWT_MOUNT}'..."
+vault write "auth/${JWT_MOUNT}/role/${JWT_DEFAULT_ROLE}" \
   role_type="jwt" \
-  bound_audiences="${ZITADEL_CLIENT_ID:-zitadel}" \
+  bound_audiences="${JWT_BOUND_AUDIENCES}" \
   user_claim="sub" \
   policies="default" \
   ttl="1h"
+
+if [[ -n "$OIDC_CLIENT_ID" || -n "$OIDC_CLIENT_SECRET_KV_PATH" ]]; then
+  if [[ -z "$OIDC_CLIENT_ID" || -z "$OIDC_CLIENT_SECRET_KV_PATH" ]]; then
+    echo "[ERROR] Both VAULT_OIDC_CLIENT_ID and VAULT_OIDC_CLIENT_SECRET_KV_PATH are required to configure '${OIDC_MOUNT}'." >&2
+    exit 1
+  fi
+  if ! vault auth list -format=json 2>/dev/null | jq -e --arg m "${OIDC_MOUNT}/" 'has($m)' >/dev/null 2>&1; then
+    echo "[INFO] Enabling Vault OIDC auth method at path '${OIDC_MOUNT}'..."
+    vault auth enable -path="${OIDC_MOUNT}" oidc
+  fi
+  echo "[INFO] Reading OIDC client secret from Vault KV path '${OIDC_CLIENT_SECRET_KV_PATH}'..."
+  oidc_client_secret="$(vault kv get -field="${OIDC_CLIENT_SECRET_KV_FIELD}" "${OIDC_CLIENT_SECRET_KV_PATH}")"
+  if [[ -z "$oidc_client_secret" ]]; then
+    echo "[ERROR] Empty OIDC client secret field '${OIDC_CLIENT_SECRET_KV_FIELD}' at '${OIDC_CLIENT_SECRET_KV_PATH}'." >&2
+    exit 1
+  fi
+  echo "[INFO] Configuring Vault OIDC auth endpoint '${OIDC_MOUNT}' for issuer ${ZITADEL_ISSUER}..."
+  jq -n \
+    --arg discovery "$ZITADEL_ISSUER" \
+    --arg client_id "$OIDC_CLIENT_ID" \
+    --arg client_secret "$oidc_client_secret" \
+    --arg default_role "$OIDC_DEFAULT_ROLE" \
+    '{oidc_discovery_url: $discovery, oidc_client_id: $client_id, oidc_client_secret: $client_secret}
+     + (if $default_role != "" then {default_role: $default_role} else {} end)' \
+    | vault write "auth/${OIDC_MOUNT}/config" -
+  unset oidc_client_secret
+fi
 
 echo "[INFO] Vault JWT/OIDC configuration completed successfully."
 EOF
   chmod +x "$oidc_script"
 
   if [[ "$DRY_RUN" == true ]]; then
-    echo "[DRY-RUN] Generated ${oidc_script} (OIDC issuer: https://${ZITADEL_DOMAIN}/oauth/v2)."
+    echo "[DRY-RUN] Generated ${oidc_script} (OIDC issuer: https://${ZITADEL_DOMAIN}, oidc mount: ${VAULT_OIDC_MOUNT:-zitadel-oidc}, jwt mount: ${VAULT_JWT_MOUNT:-jwt-zitadel})."
     return 0
   fi
 
@@ -769,7 +818,7 @@ if [[ "$DRY_RUN" == true ]]; then
   echo "Vault Status:        Simulated unsealed / healthy"
   echo "Zitadel Health:      Simulated healthy (HTTP 200)"
   if [[ "$WITH_OIDC" == true ]]; then
-    echo "OIDC Integration:    Pointing to https://${ZITADEL_DOMAIN}/oauth/v2"
+    echo "OIDC Integration:    Pointing to https://${ZITADEL_DOMAIN} (oidc mount: ${VAULT_OIDC_MOUNT:-zitadel-oidc}, jwt mount: ${VAULT_JWT_MOUNT:-jwt-zitadel})"
   fi
   echo "======================================================================"
   exit 0
